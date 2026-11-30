@@ -23,7 +23,7 @@
 //    support 'f', 'a', and 'A' conversion types.
 // 3. Some IO and file related API are removed.
 // 4. Calendar support removed. Time and date format specifiers might throw exceptions
-// 5. Things will be formatted in en_US convention regardless of what Locale is specified.
+// 5. LocaleData is backed by Apple Foundation instead of Android libcore.icu.LocaleData.
 // 6. `java.lang.IntegralToString` is only available in AOSP. `IntegralToString` inner class is
 // added, which simply use `toString` to convert it here (which might be slower)
 // 7. References to `Character.isDigit(int)` are replaced with `isAsciiDigit` helper function.
@@ -66,17 +66,7 @@ public final class Formatter implements Closeable, Flushable {
   private boolean closed = false;
   private @Nullable FormatToken formatToken;
   private @Nullable IOException lastIOException;
-
-  // Mock out LocaleData for now.
-  // TODO(b/259213718): Connect to platform-specific APIs.
-  static class LocaleData {
-    private LocaleData() {}
-
-    public static char zeroDigit = '0';
-    public static char groupingSeparator = ',';
-    public static String minusSign = "-";
-    public static char decimalSeparator = '.';
-  }
+  private LocaleData localeData = LocaleData.get(Locale.US);
 
   // AOSP implemented this class for converting integral types to string for performance reason.
   // Here we simply use {@code toString} to convert it since.
@@ -323,13 +313,14 @@ public final class Formatter implements Closeable, Flushable {
    */
   public Formatter format(@Nullable Locale l, String format, @Nullable Object... args) {
     Locale originalLocale = locale;
+    LocaleData originalLocaleData = localeData;
     try {
-      this.locale = (l == null ? Locale.US : l);
-      // TODO(b/259213718): Support Locale properly.
-      // this.localeData = LocaleData.get(locale);
+      this.locale = l;
+      this.localeData = LocaleData.get(l == null ? Locale.US : l);
       doFormat(format, args);
     } finally {
       this.locale = originalLocale;
+      this.localeData = originalLocaleData;
     }
     return this;
   }
@@ -347,8 +338,7 @@ public final class Formatter implements Closeable, Flushable {
    * @throws FormatterClosedException if the {@code Formatter} has been closed.
    */
   public Formatter format(String format, @Nullable Object... args) {
-    doFormat(format, args);
-    return this;
+    return format(this.locale, format, args);
   }
 
   private void doFormat(String format, @Nullable Object... args) {
@@ -738,7 +728,7 @@ public final class Formatter implements Closeable, Flushable {
           }
           break;
         case 'd':
-          boolean needLocalizedDigits = (LocaleData.zeroDigit != '0');
+          boolean needLocalizedDigits = (localeData.zeroDigit != '0');
           if (out instanceof StringBuilder && !needLocalizedDigits) {
             if (arg instanceof Integer || arg instanceof Short || arg instanceof Byte) {
               IntegralToString.appendInt((StringBuilder) out, ((Number) arg).intValue());
@@ -833,7 +823,7 @@ public final class Formatter implements Closeable, Flushable {
    */
   private CharSequence localizeDigits(CharSequence s) {
     int length = s.length();
-    int offsetToLocalizedDigits = LocaleData.zeroDigit - '0';
+    int offsetToLocalizedDigits = localeData.zeroDigit - '0';
     StringBuilder result = new StringBuilder(length);
     for (int i = 0; i < length; ++i) {
       char ch = s.charAt(i);
@@ -871,7 +861,7 @@ public final class Formatter implements Closeable, Flushable {
 
     // Append the remaining groups.
     for (; i < s.length(); i += 3) {
-      result.append(LocaleData.groupingSeparator);
+      result.append(localeData.groupingSeparator);
       result.append(s, i, i + 3);
     }
     return result;
@@ -971,7 +961,7 @@ public final class Formatter implements Closeable, Flushable {
     char paddingChar = '\u0020'; // space as padding char.
     if (formatToken.flagZero) {
       if (formatToken.getConversionType() == 'd') {
-        paddingChar = LocaleData.zeroDigit;
+        paddingChar = localeData.zeroDigit;
       } else {
         paddingChar = '0'; // No localized digits for bases other than decimal.
       }
@@ -1042,7 +1032,7 @@ public final class Formatter implements Closeable, Flushable {
       if (formatToken.flagComma) {
         digits = insertGrouping(digits);
       }
-      if (LocaleData.zeroDigit != '0') {
+      if (localeData.zeroDigit != '0') {
         digits = localizeDigits(digits);
       }
       result.append(digits);
@@ -1102,6 +1092,9 @@ public final class Formatter implements Closeable, Flushable {
       CharSequence digits = bigInt.toString(10);
       if (formatToken.flagComma) {
         digits = insertGrouping(digits);
+      }
+      if (localeData.zeroDigit != '0') {
+        digits = localizeDigits(digits);
       }
       result.append(digits);
     } else if (currentConversionType == 'o') {
@@ -1220,7 +1213,7 @@ public final class Formatter implements Closeable, Flushable {
     formatToken.setPrecision(FormatToken.UNSET);
 
     int startIndex = 0;
-    if (startsWithMinusSign(result, LocaleData.minusSign)) {
+    if (startsWithMinusSign(result, localeData.minusSign)) {
       if (formatToken.flagParenthesis) {
         return wrapParentheses(result);
       }
@@ -1237,8 +1230,8 @@ public final class Formatter implements Closeable, Flushable {
 
     char firstChar = result.charAt(0);
     if (formatToken.flagZero
-        && (firstChar == '+' || startsWithMinusSign(result, LocaleData.minusSign))) {
-      startIndex = LocaleData.minusSign.length();
+        && (firstChar == '+' || startsWithMinusSign(result, localeData.minusSign))) {
+      startIndex = localeData.minusSign.length();
     }
 
     if (conversionType == 'a' || conversionType == 'A') {
@@ -1295,7 +1288,7 @@ public final class Formatter implements Closeable, Flushable {
     result.append(bigDecimalFormatRoundHalfUp(bigDecimal, precision));
     // The # flag requires that we always output a decimal separator.
     if (formatToken.flagSharp && precision == 0) {
-      result.append(LocaleData.decimalSeparator);
+      result.append(localeData.decimalSeparator);
     }
   }
 
