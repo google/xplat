@@ -16,8 +16,12 @@
 package smoke;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 
+import java.math.BigDecimal;
+import java.util.FormatFlagsConversionMismatchException;
 import java.util.Formatter;
+import java.util.IllegalFormatConversionException;
 import java.util.Locale;
 import org.junit.Test;
 
@@ -32,5 +36,79 @@ public final class FormatterTest {
   @SuppressWarnings("nullness") // Testing a null Locale.
   public void upperCaseConversion_nullLocale() {
     assertEquals("ABC", new Formatter((Locale) null).format("%S", "abc").toString());
+  }
+
+  @Test
+  public void hexFloatConversion() {
+    // Zeros and signs.
+    assertEquals("0x0.0p0", String.format(Locale.US, "%a", 0.0));
+    assertEquals("-0x0.0p0", String.format(Locale.US, "%a", -0.0));
+    assertEquals("0x0.000p0", String.format(Locale.US, "%.3a", 0.0));
+    assertEquals("-0x0.0p0", String.format(Locale.US, "%.0a", -0.0));
+    assertEquals("0X1.0P0", String.format(Locale.US, "%A", 1.0));
+    assertEquals("0X1.ABCP0", String.format(Locale.US, "%A", 0x1.abcp0));
+    assertEquals("0x1.0p0", String.format(Locale.US, "%#a", 1.0));
+    assertEquals("0x1.0000000000000p0", String.format(Locale.US, "%.13a", 1.0));
+
+    // Flags and zero-padding.
+    assertEquals("0x000001.0p0", String.format(Locale.US, "%012a", 1.0));
+    assertEquals("-0x00001.0p0", String.format(Locale.US, "%012a", -1.0));
+    assertEquals("+0x00001.0p0", String.format(Locale.US, "%+012a", 1.0));
+    assertEquals(" 0x00001.0p0", String.format(Locale.US, "% 012a", 1.0));
+    assertEquals("-0x1.8800p6 ", String.format(Locale.US, "%-12.4a", -98.0f));
+
+    // IEEE-754 half-to-even rounding and carry into exponent.
+    assertEquals("0x1.6p0", String.format(Locale.US, "%.1a", 0x1.58p0));
+    assertEquals("0x1.6p0", String.format(Locale.US, "%.1a", 0x1.59p0));
+    assertEquals("0x1.6p0", String.format(Locale.US, "%.1a", 0x1.68p0));
+    assertEquals("0x1.ap0", String.format(Locale.US, "%.1a", 0x1.98p0));
+    assertEquals("0x1.ap0", String.format(Locale.US, "%.1a", 0x1.9ffffffffffffp0));
+    assertEquals("-0x1.8p6", String.format(Locale.US, "%.0a", -98.0f));
+    assertEquals("0x1.0p1", String.format(Locale.US, "%.1a", 0x1.f8p0));
+    assertEquals("0x1.00p1", String.format(Locale.US, "%.2a", 0x1.ff8p0));
+    assertEquals("-0x1.0p1", String.format(Locale.US, "%.1a", -0x1.ffp0));
+    assertEquals("0x1.02p0", String.format(Locale.US, "%.2a", 0x1.018p0));
+    assertEquals("0x1.0p1024", String.format(Locale.US, "%.1a", Double.MAX_VALUE));
+    assertEquals("0x1.000000000000p1024", String.format(Locale.US, "%.12a", Double.MAX_VALUE));
+
+    // Subnormals and Float widening.
+    assertEquals("0x1.0p-149", String.format(Locale.US, "%a", Float.MIN_VALUE));
+    assertEquals("0x1.0p-149", String.format(Locale.US, "%.1a", Float.MIN_VALUE));
+    assertEquals("0x0.0000000000001p-1022", String.format(Locale.US, "%a", Double.MIN_VALUE));
+    assertEquals("0x1.0p-1074", String.format(Locale.US, "%.1a", Double.MIN_VALUE));
+    assertEquals("0x1.000000000000p-1074", String.format(Locale.US, "%.12a", Double.MIN_VALUE));
+    assertEquals("0x0.0000000000001p-1022", String.format(Locale.US, "%.13a", Double.MIN_VALUE));
+    assertEquals("0x0.000000000000100p-1022", String.format(Locale.US, "%.15a", Double.MIN_VALUE));
+    assertEquals("0x1.0p-1023", String.format(Locale.US, "%.1a", 0x0.8p-1022));
+    assertEquals("0x1.00p-1023", String.format(Locale.US, "%.2a", 0x0.8p-1022));
+    assertEquals("0x0.8000000000000p-1022", String.format(Locale.US, "%.13a", 0x0.8p-1022));
+    assertEquals("0x1.fp-1067", String.format(Locale.US, "%.1a", 0x0.00000000000f8p-1022));
+    assertEquals(
+        "0x1.0p-1022",
+        String.format(Locale.US, "%.1a", Double.longBitsToDouble(0x000fffffffffffffL)));
+
+    // Special values (including Turkish locale to ensure %A is unlocalized).
+    Locale trTr = Locale.forLanguageTag("tr-TR");
+    assertEquals("NaN", String.format(Locale.US, "%a", Double.NaN));
+    assertEquals("INFINITY", String.format(Locale.US, "%A", Double.POSITIVE_INFINITY));
+    assertEquals("INFINITY", String.format(trTr, "%A", Double.POSITIVE_INFINITY));
+    assertEquals("-INFINITY", String.format(trTr, "%A", Double.NEGATIVE_INFINITY));
+    assertEquals("-Infinity", String.format(Locale.US, "%a", Double.NEGATIVE_INFINITY));
+    assertEquals("null", String.format(Locale.US, "%a", (Double) null));
+  }
+
+  @Test
+  @SuppressWarnings("FormatString") // Intentionally testing invalid %a/%A conversions and flags.
+  public void hexFloatConversion_bigDecimal_throws() {
+    assertThrows(
+        IllegalFormatConversionException.class,
+        () -> String.format(Locale.US, "%a", BigDecimal.ONE));
+    assertThrows(
+        IllegalFormatConversionException.class,
+        () -> String.format(Locale.US, "%A", BigDecimal.ONE));
+    assertThrows(
+        FormatFlagsConversionMismatchException.class, () -> String.format(Locale.US, "%,a", 1.0));
+    assertThrows(
+        FormatFlagsConversionMismatchException.class, () -> String.format(Locale.US, "%(a", -1.0));
   }
 }

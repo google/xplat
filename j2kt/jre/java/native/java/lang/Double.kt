@@ -78,5 +78,44 @@ class Double {
     fun max(d1: kotlin.Double, d2: kotlin.Double): kotlin.Double = kotlin.math.max(d1, d2)
 
     fun sum(d1: kotlin.Double, d2: kotlin.Double): kotlin.Double = d1 + d2
+
+    fun toHexString(d: kotlin.Double): kotlin.String {
+      if (d != d) {
+        return "NaN"
+      }
+      if (d == POSITIVE_INFINITY) {
+        return "Infinity"
+      }
+      if (d == NEGATIVE_INFINITY) {
+        return "-Infinity"
+      }
+
+      val bitValue = doubleToLongBits(d)
+      val negative = (bitValue and kotlin.Long.MIN_VALUE) != 0L
+      val exponent = (bitValue and 0x7FF0000000000000L) ushr 52
+      var significand = bitValue and 0x000FFFFFFFFFFFFFL
+
+      if (exponent == 0L && significand == 0L) {
+        return if (negative) "-0x0.0p0" else "0x0.0p0"
+      }
+
+      return buildString(24) {
+        append(if (negative) "-0x" else "0x")
+        append(if (exponent == 0L) "0." else "1.")
+
+        var fractionDigits = 13
+        while (significand != 0L && (significand and 0xFL) == 0L) {
+          significand = significand ushr 4
+          fractionDigits--
+        }
+        val hexSignificand = Long.toHexString(significand)
+        if (significand != 0L && fractionDigits > hexSignificand.length) {
+          repeat(fractionDigits - hexSignificand.length) { append('0') }
+        }
+        append(hexSignificand)
+        append('p')
+        append(if (exponent == 0L) -1022L else exponent - 1023L)
+      }
+    }
   }
 }

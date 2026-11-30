@@ -184,6 +184,21 @@ public class PrimitivesTest {
         Double.doubleToRawLongBits(Double.longBitsToDouble(0x7ff8000000000001L)));
 
     assertEquals(30, Math.getExponent(1234567890d));
+
+    assertEquals("NaN", Double.toHexString(Double.NaN));
+    assertEquals("Infinity", Double.toHexString(Double.POSITIVE_INFINITY));
+    assertEquals("-Infinity", Double.toHexString(Double.NEGATIVE_INFINITY));
+    assertEquals("0x0.0p0", Double.toHexString(0.0));
+    assertEquals("-0x0.0p0", Double.toHexString(-0.0));
+    assertEquals("0x1.0p0", Double.toHexString(1.0));
+    assertEquals("-0x1.0p0", Double.toHexString(-1.0));
+    assertEquals("0x1.08p0", Double.toHexString(0x1.08p0));
+    assertEquals("0x1.fffffffffffffp1023", Double.toHexString(Double.MAX_VALUE));
+    assertEquals("0x1.0p-1022", Double.toHexString(Double.MIN_NORMAL));
+    assertEquals("0x0.0000000000001p-1022", Double.toHexString(Double.MIN_VALUE));
+    assertEquals(
+        "0x0.fffffffffffffp-1022",
+        Double.toHexString(Double.longBitsToDouble(0x000fffffffffffffL)));
   }
 
   @Test
@@ -281,6 +296,19 @@ public class PrimitivesTest {
     assertEquals(0x7fc00001, Float.floatToRawIntBits(Float.intBitsToFloat(0x7fc00001)));
 
     assertEquals(13, Math.getExponent(12345f));
+
+    assertEquals("NaN", Float.toHexString(Float.NaN));
+    assertEquals("Infinity", Float.toHexString(Float.POSITIVE_INFINITY));
+    assertEquals("-Infinity", Float.toHexString(Float.NEGATIVE_INFINITY));
+    assertEquals("0x0.0p0", Float.toHexString(0.0f));
+    assertEquals("-0x0.0p0", Float.toHexString(-0.0f));
+    assertEquals("0x1.0p0", Float.toHexString(1.0f));
+    assertEquals("-0x1.88p6", Float.toHexString(-98.0f));
+    assertEquals("0x1.08p0", Float.toHexString(0x1.08p0f));
+    assertEquals("0x1.fffffep127", Float.toHexString(Float.MAX_VALUE));
+    assertEquals("0x1.0p-126", Float.toHexString(Float.MIN_NORMAL));
+    assertEquals("0x0.000002p-126", Float.toHexString(Float.MIN_VALUE));
+    assertEquals("0x0.fffffep-126", Float.toHexString(Float.intBitsToFloat(0x007fffff)));
   }
 
   @Test

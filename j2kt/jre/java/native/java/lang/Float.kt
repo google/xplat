@@ -78,5 +78,45 @@ class Float {
     fun max(f1: kotlin.Float, f2: kotlin.Float): kotlin.Float = kotlin.math.max(f1, f2)
 
     fun sum(f1: kotlin.Float, f2: kotlin.Float): kotlin.Float = f1 + f2
+
+    fun toHexString(f: kotlin.Float): kotlin.String {
+      if (f != f) {
+        return "NaN"
+      }
+      if (f == POSITIVE_INFINITY) {
+        return "Infinity"
+      }
+      if (f == NEGATIVE_INFINITY) {
+        return "-Infinity"
+      }
+
+      val bitValue = floatToIntBits(f)
+      val negative = (bitValue and Int.MIN_VALUE) != 0
+      val exponent = (bitValue and 0x7F800000) ushr 23
+      // Significand is 23-bits; shift left by 1 to treat it as 24-bits (6 hex digits).
+      var significand = (bitValue and 0x007FFFFF) shl 1
+
+      if (exponent == 0 && significand == 0) {
+        return if (negative) "-0x0.0p0" else "0x0.0p0"
+      }
+
+      return buildString(16) {
+        append(if (negative) "-0x" else "0x")
+        append(if (exponent == 0) "0." else "1.")
+
+        var fractionDigits = 6
+        while (significand != 0 && (significand and 0xF) == 0) {
+          significand = significand ushr 4
+          fractionDigits--
+        }
+        val hexSignificand = Integer.toHexString(significand)
+        if (significand != 0 && fractionDigits > hexSignificand.length) {
+          repeat(fractionDigits - hexSignificand.length) { append('0') }
+        }
+        append(hexSignificand)
+        append('p')
+        append(if (exponent == 0) -126 else exponent - 127)
+      }
+    }
   }
 }

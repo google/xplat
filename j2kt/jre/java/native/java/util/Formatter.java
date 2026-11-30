@@ -19,8 +19,8 @@
 //
 // Differences:
 // 1. @Nullable annotations are added.
-// 2. References to `DecimalFormat` related classes are removed. For floating points, the formatting
-//    will be slow and we only support 'f' conversion type.
+// 2. References to `DecimalFormat` related classes are removed. For floating points, we currently
+//    support 'f', 'a', and 'A' conversion types.
 // 3. Some IO and file related API are removed.
 // 4. Calendar support removed. Time and date format specifiers might throw exceptions
 // 5. Things will be formatted in en_US convention regardless of what Locale is specified.
@@ -812,7 +812,12 @@ public final class Formatter implements Closeable, Flushable {
 
     if (Character.isUpperCase(token.getConversionType())) {
       if (result != null) {
-        result = result.toString().toUpperCase(Objects.requireNonNullElse(locale, Locale.US));
+        char conversionType = token.getConversionType();
+        Locale upperCaseLocale =
+            (conversionType == 'S' || conversionType == 'C' || conversionType == 'T')
+                ? Objects.requireNonNullElse(locale, Locale.US)
+                : Locale.US;
+        result = result.toString().toUpperCase(upperCaseLocale);
       }
     }
     return result;
@@ -1294,10 +1299,75 @@ public final class Formatter implements Closeable, Flushable {
     }
   }
 
-  private void transformA(StringBuilder unused) {
-    throw new UnsupportedOperationException(
-        "Conversion type 'a' (hexadecimal floating-point number with a significand and an exponent)"
-            + " has not been implemented");
+  private void transformA(StringBuilder result) {
+    double d;
+    if (arg instanceof Float) {
+      // Per Formatter spec, Float is widened to Double for %a/%A (fixes Android 6 subnormal Float).
+      d = ((Float) arg).doubleValue();
+    } else if (arg instanceof Double) {
+      d = ((Double) arg).doubleValue();
+    } else {
+      throw badArgumentType();
+    }
+
+    if (!formatToken.isPrecisionSet()) {
+      result.append(Double.toHexString(d));
+      return;
+    }
+
+    int precision = formatToken.getPrecision();
+    if (precision == 0) {
+      precision = 1;
+    }
+    // Subnormal doubles are normalized when precision < 13 (scaling by 2^54 is exact).
+    int exponentAdjustment = 0;
+    if (precision < 13 && d != 0.0 && Math.abs(d) < Double.MIN_NORMAL) {
+      d *= 0x1.0p54;
+      exponentAdjustment = -54;
+    }
+    result.append(Double.toHexString(d));
+
+    int indexOfFirstFractionalDigit = result.indexOf(".") + 1;
+    int indexOfP = result.indexOf("p");
+    int fractionalLength = indexOfP - indexOfFirstFractionalDigit;
+
+    if (fractionalLength < precision) {
+      char[] zeros = new char[precision - fractionalLength];
+      Arrays.fill(zeros, '0'); // %a shouldn't be localized.
+      result.insert(indexOfP, zeros);
+      indexOfP += zeros.length;
+    } else if (fractionalLength > precision) {
+      // Round half-to-even instead of Android 6's plain truncation.
+      int cutoff = indexOfFirstFractionalDigit + precision;
+      int firstDropped = Character.digit(result.charAt(cutoff), 16);
+      // Double.toHexString strips trailing zeros, so extra digits after cutoff are non-zero.
+      boolean roundUp =
+          firstDropped > 8
+              || (firstDropped == 8
+                  && (cutoff + 1 < indexOfP
+                      || (Character.digit(result.charAt(cutoff - 1), 16) & 1) != 0));
+      result.delete(cutoff, indexOfP);
+      indexOfP = cutoff;
+      if (roundUp) {
+        int i = cutoff - 1;
+        while (i >= indexOfFirstFractionalDigit && result.charAt(i) == 'f') {
+          result.setCharAt(i, '0');
+          i--;
+        }
+        if (i >= indexOfFirstFractionalDigit) {
+          char c = result.charAt(i);
+          result.setCharAt(i, c == '9' ? 'a' : (char) (c + 1));
+        } else {
+          // Carry out of 0x1.fff... yields 0x2.000... == 0x1.000... * 2^1.
+          exponentAdjustment++;
+        }
+      }
+    }
+
+    if (exponentAdjustment != 0) {
+      int exp = Integer.parseInt(result.substring(indexOfP + 1)) + exponentAdjustment;
+      result.replace(indexOfP + 1, result.length(), Integer.toString(exp));
+    }
   }
 
   private static class FormatSpecifierParser {
