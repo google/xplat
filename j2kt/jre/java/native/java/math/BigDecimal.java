@@ -1947,7 +1947,7 @@ public class BigDecimal extends Number implements Comparable<BigDecimal>, Serial
       if (bitLength >= 1) {
         doubleUnsc = smallValue;
       }
-      decimalDigits += Math.log10(Math.abs(doubleUnsc));
+      decimalDigits = smallPrecision(Math.abs(doubleUnsc));
     } else {
       // (bitLength >= 1024)
       /*
@@ -2798,7 +2798,7 @@ public class BigDecimal extends Number implements Comparable<BigDecimal>, Serial
           * (5 + compRem), mc.getRoundingMode());
       // If after to add the increment the precision changed, we normalize the
       // size
-      if (Math.log10(Math.abs(integer)) >= mc.getPrecision()) {
+      if (smallPrecision(Math.abs(integer)) > mc.getPrecision()) {
         integer /= 10;
         newScale--;
       }
@@ -2809,6 +2809,24 @@ public class BigDecimal extends Number implements Comparable<BigDecimal>, Serial
     smallValue = integer;
     bitLength = bitLength(integer);
     intVal = null;
+  }
+
+  /**
+   * Computes the exact base-10 digit count for a non-negative integer representable in IEEE-754
+   * double below {@code 2^53} (at most 16 digits), correcting {@link Math#log10} rounding near
+   * powers of ten such as {@code 10^15 - 1}.
+   */
+  private static int smallPrecision(double absValue) {
+    if (absValue < 10.0) {
+      return 1;
+    }
+    int digits = 1 + (int) Math.log10(absValue);
+    if (digits > 1 && digits - 1 < DOUBLE_TEN_POW.length && absValue < DOUBLE_TEN_POW[digits - 1]) {
+      digits--;
+    } else if (digits < DOUBLE_TEN_POW.length && absValue >= DOUBLE_TEN_POW[digits]) {
+      digits++;
+    }
+    return digits;
   }
 
   /**

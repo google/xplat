@@ -19,8 +19,9 @@
 //
 // Differences:
 // 1. @Nullable annotations are added.
-// 2. References to `DecimalFormat` related classes are removed. For floating points, we currently
-//    support 'f', 'a', and 'A' conversion types.
+// 2. References to `DecimalFormat` related classes are removed. Decimal floating-point
+//    conversions ('e', 'E', 'f', 'g', 'G') are delegated to the `FormatterDecimal` helper class,
+//    which implements them directly using `BigDecimal` and `LocaleData`.
 // 3. Some IO and file related API are removed.
 // 4. Calendar support removed. Time and date format specifiers might throw exceptions
 // 5. LocaleData is backed by Apple Foundation instead of Android libcore.icu.LocaleData.
@@ -960,7 +961,13 @@ public final class Formatter implements Closeable, Flushable {
 
     char paddingChar = '\u0020'; // space as padding char.
     if (formatToken.flagZero) {
-      if (formatToken.getConversionType() == 'd') {
+      char conversionType = formatToken.getConversionType();
+      if (conversionType == 'd'
+          || conversionType == 'e'
+          || conversionType == 'E'
+          || conversionType == 'f'
+          || conversionType == 'g'
+          || conversionType == 'G') {
         paddingChar = localeData.zeroDigit;
       } else {
         paddingChar = '0'; // No localized digits for bases other than decimal.
@@ -1258,38 +1265,24 @@ public final class Formatter implements Closeable, Flushable {
     return '0' <= i && i <= '9';
   }
 
-  private void transformE(StringBuilder unused) {
-    throw new UnsupportedOperationException(
-        "Conversion type 'e' (decimal number in computerized scientific notation) has not been"
-            + " implemented");
+  private void transformE(StringBuilder result) {
+    FormatterDecimal.formatE(
+        result, arg, localeData, formatToken.getPrecision(), formatToken.flagSharp);
   }
 
-  private void transformG(StringBuilder unused) {
-    throw new UnsupportedOperationException(
-        "Conversion type 'g' (computerized scientific notation or decimal format, depending on the"
-            + " precision and the value after rounding) has not been implemented");
+  private void transformG(StringBuilder result) {
+    FormatterDecimal.formatG(
+        result, arg, localeData, formatToken.getPrecision(), formatToken.flagComma);
   }
 
   private void transformF(StringBuilder result) {
-    final int precision = formatToken.getPrecision();
-    if (formatToken.flagComma) {
-      throw new UnsupportedOperationException(
-          "',' flag (grouping separators) has not been implemented for conversion type 'f'.");
-    }
-
-    // Format the value with BigDecimal class's help. Note that `String.valueOf` won't work here as
-    // it might return scientific notation.
-    BigDecimal bigDecimal;
-    if (arg instanceof BigDecimal) {
-      bigDecimal = (BigDecimal) arg;
-    } else {
-      bigDecimal = new BigDecimal(((Number) arg).doubleValue());
-    }
-    result.append(bigDecimalFormatRoundHalfUp(bigDecimal, precision));
-    // The # flag requires that we always output a decimal separator.
-    if (formatToken.flagSharp && precision == 0) {
-      result.append(localeData.decimalSeparator);
-    }
+    FormatterDecimal.formatF(
+        result,
+        arg,
+        localeData,
+        formatToken.getPrecision(),
+        formatToken.flagComma,
+        formatToken.flagSharp);
   }
 
   private void transformA(StringBuilder result) {
@@ -1507,58 +1500,6 @@ public final class Formatter implements Closeable, Flushable {
         advance();
       }
       return FormatToken.UNSET;
-    }
-  }
-
-  /*
-   * Format a bigDecimal, with {@code precision} digits after decimal separator. Round half up if
-   * needed.
-   */
-  private String bigDecimalFormatRoundHalfUp(BigDecimal bigDecimal, int precision) {
-    String plainString = bigDecimal.toPlainString();
-    boolean isNegative = plainString.charAt(0) == '-';
-    // Everything before '.' should be added to `result` as-is
-    int decimalSeparatorIndex = plainString.indexOf('.');
-    if (decimalSeparatorIndex == -1) {
-      return precision == 0
-          ? plainString
-          : (plainString + "." + new String(new char[precision]).replace('\0', '0'));
-    } else {
-      // According to Java doc we should round away from 0 when the discarded fraction is 0.5. To do
-      // so, we add a "fraction" number to bigDecimal to make carry happen if necessary, then apply
-      // round down.
-      BigDecimal fraction =
-          new BigDecimal(
-              (isNegative ? "-0." : "0.")
-                  + new String(new char[precision]).replace('\0', '0')
-                  + "5");
-      return bigDecimalFormatRoundDown(bigDecimal.add(fraction), precision);
-    }
-  }
-
-  /*
-   * Format a bigDecimal, with {@code precision} digits after decimal separator. Round down if there
-   * are more than {@code precision} digits after decimal separator.
-   */
-  private String bigDecimalFormatRoundDown(BigDecimal bigDecimal, int precision) {
-    // Round towards zero. Simply truncates exceeding digits.
-    String plainString = bigDecimal.toPlainString();
-    int decimalSeparatorIndex = plainString.indexOf('.');
-    if (precision == 0) {
-      return decimalSeparatorIndex == -1
-          ? plainString
-          : plainString.substring(0, decimalSeparatorIndex);
-    } else if (decimalSeparatorIndex == -1) {
-      return plainString + "." + new String(new char[precision]).replace('\0', '0');
-    } else {
-      int numCharactersAfterDecimalSeparator = plainString.length() - (decimalSeparatorIndex + 1);
-      int numZeroPadding = precision - numCharactersAfterDecimalSeparator;
-      if (numZeroPadding >= 0) {
-        return plainString + new String(new char[numZeroPadding]).replace('\0', '0');
-      } else {
-        // +1 for the '.' character
-        return plainString.substring(0, decimalSeparatorIndex + 1 + precision);
-      }
     }
   }
 }
