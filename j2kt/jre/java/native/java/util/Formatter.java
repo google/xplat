@@ -22,19 +22,20 @@
 // 2. References to `DecimalFormat` related classes are removed. Decimal floating-point
 //    conversions ('e', 'E', 'f', 'g', 'G') are delegated to the `FormatterDecimal` helper class,
 //    which implements them directly using `BigDecimal` and `LocaleData`.
-// 3. Some IO and file related API are removed.
-// 4. Calendar support removed. Time and date format specifiers might throw exceptions
-// 5. LocaleData is backed by Apple Foundation instead of Android libcore.icu.LocaleData.
-// 6. `java.lang.IntegralToString` is only available in AOSP. `IntegralToString` inner class is
-// added, which simply use `toString` to convert it here (which might be slower)
-// 7. References to `Character.isDigit(int)` are replaced with `isAsciiDigit` helper function.
-// 8. Manually implement `isValidCodePoint`. There is no counterpart in Kotlin anyway.
-// 9. @Override annotations are added as needed.
+// 3. Calendar support removed. Time and date format specifiers might throw exceptions.
+// 4. LocaleData is backed by Apple Foundation instead of Android libcore.icu.LocaleData.
+// 5. `java.lang.IntegralToString` is only available in AOSP; replaced with StringBuilder.append.
+// 6. References to `Character.isDigit(int)` are replaced with `isAsciiDigit` helper function.
+// 7. `libcore.io.IoUtils.closeQuietly` is inlined as a private helper.
+// 8. @Override annotations are added as needed.
 
 package java.util;
 
 import java.io.BufferedWriter;
 import java.io.Closeable;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
 import java.io.Flushable;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -44,6 +45,8 @@ import java.io.UnsupportedEncodingException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.Charset;
+import java.nio.charset.IllegalCharsetNameException;
+import java.nio.charset.UnsupportedCharsetException;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
@@ -59,7 +62,7 @@ public final class Formatter implements Closeable, Flushable {
   }
 
   // User-settable parameters.
-  private @Nullable Appendable out;
+  private Appendable out;
   private @Nullable Locale locale;
 
   // Implementation details.
@@ -68,20 +71,6 @@ public final class Formatter implements Closeable, Flushable {
   private @Nullable FormatToken formatToken;
   private @Nullable IOException lastIOException;
   private LocaleData localeData = LocaleData.get(Locale.US);
-
-  // AOSP implemented this class for converting integral types to string for performance reason.
-  // Here we simply use {@code toString} to convert it since.
-  static class IntegralToString {
-    private IntegralToString() {}
-
-    public static void appendInt(StringBuilder sb, int i) {
-      sb.append(i);
-    }
-
-    public static void appendLong(StringBuilder sb, long l) {
-      sb.append(l);
-    }
-  }
 
   /**
    * Constructs a {@code Formatter}.
@@ -142,6 +131,132 @@ public final class Formatter implements Closeable, Flushable {
   }
 
   /**
+   * Constructs a {@code Formatter} whose output is written to the specified file.
+   *
+   * <p>The charset of the {@code Formatter} is the default charset.
+   *
+   * <p>The {@code Locale} used is the user's default locale. See "<a
+   * href="../util/Locale.html#default_locale">Be wary of the default locale</a>".
+   *
+   * @param fileName the filename of the file that is used as the output destination for the {@code
+   *     Formatter}. The file will be truncated to zero size if the file exists, or else a new file
+   *     will be created. The output of the {@code Formatter} is buffered.
+   * @throws FileNotFoundException if the filename does not denote a normal and writable file, or if
+   *     a new file cannot be created, or if any error arises when opening or creating the file.
+   */
+  public Formatter(String fileName) throws FileNotFoundException {
+    this(new File(fileName));
+  }
+
+  /**
+   * Constructs a {@code Formatter} whose output is written to the specified file.
+   *
+   * <p>The {@code Locale} used is the user's default locale. See "<a
+   * href="../util/Locale.html#default_locale">Be wary of the default locale</a>".
+   *
+   * @param fileName the filename of the file that is used as the output destination for the {@code
+   *     Formatter}. The file will be truncated to zero size if the file exists, or else a new file
+   *     will be created. The output of the {@code Formatter} is buffered.
+   * @param csn the name of the charset for the {@code Formatter}.
+   * @throws FileNotFoundException if the filename does not denote a normal and writable file, or if
+   *     a new file cannot be created, or if any error arises when opening or creating the file.
+   * @throws UnsupportedEncodingException if the charset with the specified name is not supported.
+   */
+  public Formatter(String fileName, String csn)
+      throws FileNotFoundException, UnsupportedEncodingException {
+    this(new File(fileName), csn);
+  }
+
+  /**
+   * Constructs a {@code Formatter} with the given {@code Locale} and charset, and whose output is
+   * written to the specified file.
+   *
+   * @param fileName the filename of the file that is used as the output destination for the {@code
+   *     Formatter}. The file will be truncated to zero size if the file exists, or else a new file
+   *     will be created. The output of the {@code Formatter} is buffered.
+   * @param csn the name of the charset for the {@code Formatter}.
+   * @param l the {@code Locale} of the {@code Formatter}. If {@code l} is {@code null}, then no
+   *     localization will be used.
+   * @throws FileNotFoundException if the filename does not denote a normal and writable file, or if
+   *     a new file cannot be created, or if any error arises when opening or creating the file.
+   * @throws UnsupportedEncodingException if the charset with the specified name is not supported.
+   */
+  public Formatter(String fileName, String csn, @Nullable Locale l)
+      throws FileNotFoundException, UnsupportedEncodingException {
+    this(new File(fileName), csn, l);
+  }
+
+  /**
+   * Constructs a {@code Formatter} whose output is written to the specified {@code File}.
+   *
+   * <p>The charset of the {@code Formatter} is the default charset.
+   *
+   * <p>The {@code Locale} used is the user's default locale. See "<a
+   * href="../util/Locale.html#default_locale">Be wary of the default locale</a>".
+   *
+   * @param file the {@code File} that is used as the output destination for the {@code Formatter}.
+   *     The {@code File} will be truncated to zero size if the {@code File} exists, or else a new
+   *     {@code File} will be created. The output of the {@code Formatter} is buffered.
+   * @throws FileNotFoundException if the {@code File} is not a normal and writable {@code File}, or
+   *     if a new {@code File} cannot be created, or if any error arises when opening or creating
+   *     the {@code File}.
+   */
+  public Formatter(File file) throws FileNotFoundException {
+    this(new FileOutputStream(file));
+  }
+
+  /**
+   * Constructs a {@code Formatter} with the given charset, and whose output is written to the
+   * specified {@code File}.
+   *
+   * <p>The {@code Locale} used is the user's default locale. See "<a
+   * href="../util/Locale.html#default_locale">Be wary of the default locale</a>".
+   *
+   * @param file the {@code File} that is used as the output destination for the {@code Formatter}.
+   *     The {@code File} will be truncated to zero size if the {@code File} exists, or else a new
+   *     {@code File} will be created. The output of the {@code Formatter} is buffered.
+   * @param csn the name of the charset for the {@code Formatter}.
+   * @throws FileNotFoundException if the {@code File} is not a normal and writable {@code File}, or
+   *     if a new {@code File} cannot be created, or if any error arises when opening or creating
+   *     the {@code File}.
+   * @throws UnsupportedEncodingException if the charset with the specified name is not supported.
+   */
+  public Formatter(File file, String csn)
+      throws FileNotFoundException, UnsupportedEncodingException {
+    this(file, csn, Locale.getDefault());
+  }
+
+  /**
+   * Constructs a {@code Formatter} with the given {@code Locale} and charset, and whose output is
+   * written to the specified {@code File}.
+   *
+   * @param file the {@code File} that is used as the output destination for the {@code Formatter}.
+   *     The {@code File} will be truncated to zero size if the {@code File} exists, or else a new
+   *     {@code File} will be created. The output of the {@code Formatter} is buffered.
+   * @param csn the name of the charset for the {@code Formatter}.
+   * @param l the {@code Locale} of the {@code Formatter}. If {@code l} is {@code null}, then no
+   *     localization will be used.
+   * @throws FileNotFoundException if the {@code File} is not a normal and writable {@code File}, or
+   *     if a new {@code File} cannot be created, or if any error arises when opening or creating
+   *     the {@code File}.
+   * @throws UnsupportedEncodingException if the charset with the specified name is not supported.
+   */
+  public Formatter(File file, String csn, @Nullable Locale l)
+      throws FileNotFoundException, UnsupportedEncodingException {
+    Charset charset = toCharset(csn);
+    FileOutputStream fout = null;
+    try {
+      fout = new FileOutputStream(file);
+      out = new BufferedWriter(new OutputStreamWriter(fout, charset));
+    } catch (RuntimeException e) {
+      closeQuietly(fout);
+      throw e;
+    }
+
+    locale = l;
+  }
+
+  /**
    * Constructs a {@code Formatter} whose output is written to the specified {@code OutputStream}.
    *
    * <p>The charset of the {@code Formatter} is the default charset.
@@ -152,7 +267,8 @@ public final class Formatter implements Closeable, Flushable {
    * @param os the stream to be used as the destination of the {@code Formatter}.
    */
   public Formatter(OutputStream os) {
-    this(os, Charset.defaultCharset(), Locale.getDefault());
+    out = new BufferedWriter(new OutputStreamWriter(os, Charset.defaultCharset()));
+    locale = Locale.getDefault();
   }
 
   /**
@@ -167,7 +283,7 @@ public final class Formatter implements Closeable, Flushable {
    * @throws UnsupportedEncodingException if the charset with the specified name is not supported.
    */
   public Formatter(OutputStream os, String csn) throws UnsupportedEncodingException {
-    this(os, Charset.forName(csn), Locale.getDefault());
+    this(os, csn, Locale.getDefault());
   }
 
   /**
@@ -182,11 +298,8 @@ public final class Formatter implements Closeable, Flushable {
    */
   public Formatter(OutputStream os, String csn, @Nullable Locale locale)
       throws UnsupportedEncodingException {
-    this(os, Charset.forName(csn), locale);
-  }
-
-  private Formatter(OutputStream os, Charset cs, @Nullable Locale locale) {
-    this(new BufferedWriter(new OutputStreamWriter(os, cs)), locale);
+    out = new BufferedWriter(new OutputStreamWriter(os, csn));
+    this.locale = locale;
   }
 
   /**
@@ -201,7 +314,27 @@ public final class Formatter implements Closeable, Flushable {
    *     is {@code null}, then a {@code NullPointerException} will be raised.
    */
   public Formatter(PrintStream ps) {
-    this(ps, Locale.getDefault());
+    out = ps;
+    locale = Locale.getDefault();
+  }
+
+  private static Charset toCharset(String csn) throws UnsupportedEncodingException {
+    try {
+      return Charset.forName(csn);
+    } catch (IllegalCharsetNameException | UnsupportedCharsetException e) {
+      // TODO(b/592117525): Call initCause(e) once IOException supports initCause on Native.
+      throw new UnsupportedEncodingException(csn);
+    }
+  }
+
+  private static void closeQuietly(@Nullable Closeable closeable) {
+    if (closeable != null) {
+      try {
+        closeable.close();
+      } catch (IOException ignored) {
+        // Ignore close errors while handling an initialization failure.
+      }
+    }
   }
 
   private void checkNotClosed() {
@@ -572,7 +705,7 @@ public final class Formatter implements Closeable, Flushable {
       // Argument?
       boolean allowArgument = true;
       switch (conversionType) {
-          // Character and date/time.
+        // Character and date/time.
         case 'c':
         case 'C':
         case 't':
@@ -581,7 +714,7 @@ public final class Formatter implements Closeable, Flushable {
           allowPrecision = false;
           break;
 
-          // String.
+        // String.
         case 's':
         case 'S':
           if (arg instanceof Formattable) {
@@ -589,7 +722,7 @@ public final class Formatter implements Closeable, Flushable {
           }
           break;
 
-          // Floating point.
+        // Floating point.
         case 'g':
         case 'G':
           allowComma = allowParenthesis = allowPlus = allowSpace = allowZero = true;
@@ -606,7 +739,7 @@ public final class Formatter implements Closeable, Flushable {
           allowPlus = allowSharp = allowSpace = allowZero = true;
           break;
 
-          // Integral.
+        // Integral.
         case 'd':
           allowComma = allowParenthesis = allowPlus = allowSpace = allowZero = true;
           allowPrecision = false;
@@ -621,7 +754,7 @@ public final class Formatter implements Closeable, Flushable {
           allowPrecision = false;
           break;
 
-          // Special.
+        // Special.
         case 'n':
           // Nothing is allowed.
           allowMinus = false;
@@ -633,7 +766,7 @@ public final class Formatter implements Closeable, Flushable {
           allowPrecision = false;
           break;
 
-          // Booleans and hash codes.
+        // Booleans and hash codes.
         case 'b':
         case 'B':
         case 'h':
@@ -732,10 +865,10 @@ public final class Formatter implements Closeable, Flushable {
           boolean needLocalizedDigits = (localeData.zeroDigit != '0');
           if (out instanceof StringBuilder && !needLocalizedDigits) {
             if (arg instanceof Integer || arg instanceof Short || arg instanceof Byte) {
-              IntegralToString.appendInt((StringBuilder) out, ((Number) arg).intValue());
+              ((StringBuilder) out).append(((Number) arg).intValue());
               return null;
             } else if (arg instanceof Long) {
-              IntegralToString.appendLong((StringBuilder) out, ((Long) arg).longValue());
+              ((StringBuilder) out).append(((Long) arg).longValue());
               return null;
             }
           }

@@ -18,6 +18,8 @@ package java.io;
 import static javaemul.internal.InternalPreconditions.checkNotNull;
 
 import java.nio.charset.Charset;
+import java.nio.charset.IllegalCharsetNameException;
+import java.nio.charset.UnsupportedCharsetException;
 import javaemul.internal.EmulatedCharset;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -40,13 +42,23 @@ public class OutputStreamWriter extends Writer {
     this(out, Charset.defaultCharset());
   }
 
-  public OutputStreamWriter(OutputStream out, String charsetName) {
-    this(out, Charset.forName(charsetName));
+  public OutputStreamWriter(OutputStream out, String charsetName)
+      throws UnsupportedEncodingException {
+    this(out, lookupCharset(charsetName));
   }
 
   public OutputStreamWriter(OutputStream out, Charset charset) {
     this.out = checkNotNull(out);
     this.charset = checkNotNull(charset);
+  }
+
+  private static Charset lookupCharset(String charsetName) throws UnsupportedEncodingException {
+    try {
+      return Charset.forName(charsetName);
+    } catch (IllegalCharsetNameException | UnsupportedCharsetException e) {
+      // TODO(b/592117525): Call initCause(e) once IOException supports initCause on Native.
+      throw new UnsupportedEncodingException(charsetName);
+    }
   }
 
   @Override

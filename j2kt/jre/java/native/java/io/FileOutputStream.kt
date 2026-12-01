@@ -94,23 +94,33 @@ class FileOutputStream : OutputStream {
 
   companion object {
     private fun createHandle(file: File, append: Boolean): NSFileHandle {
+      if (file.isDirectory()) {
+        throw FileNotFoundException(file.getPath())
+      }
       if (!file.exists()) {
         file.createNewFile()
       }
 
-      val handle = NSFileHandle.fileHandleForWritingAtPath(file.getPath()) ?: throw IOException()
+      val handle =
+        NSFileHandle.fileHandleForWritingAtPath(file.getPath())
+          ?: throw FileNotFoundException(file.getPath())
 
-      if (append) {
-        memScoped {
-          val pos = alloc<ULongVar>()
-          if (!handle.seekToEndReturningOffset(pos.ptr, null)) {
+      try {
+        if (append) {
+          memScoped {
+            val pos = alloc<ULongVar>()
+            if (!handle.seekToEndReturningOffset(pos.ptr, null)) {
+              throw IOException()
+            }
+          }
+        } else {
+          if (!handle.truncateAtOffset(0UL, null)) {
             throw IOException()
           }
         }
-      } else {
-        if (!handle.truncateAtOffset(0UL, null)) {
-          throw IOException()
-        }
+      } catch (t: Throwable) {
+        handle.closeAndReturnError(null)
+        throw t
       }
 
       return handle

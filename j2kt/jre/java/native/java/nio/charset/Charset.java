@@ -59,10 +59,13 @@ public abstract class Charset {
       throws UnsupportedCharsetException, IllegalArgumentException {
     switch (name.toUpperCase(Locale.ROOT)) {
       case "ASCII":
+      case "US-ASCII":
         return StandardCharsets.US_ASCII;
       case "ISO-8859-1":
+      case "ISO_8859_1":
         return StandardCharsets.ISO_8859_1;
       case "UTF-8":
+      case "UTF8":
         return StandardCharsets.UTF_8;
       default:
         throw new UnsupportedCharsetException(name);

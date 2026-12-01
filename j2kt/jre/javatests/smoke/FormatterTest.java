@@ -15,15 +15,40 @@
  */
 package smoke;
 
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
+import static java.nio.charset.StandardCharsets.US_ASCII;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileNotFoundException;
+import java.io.Flushable;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.PrintStream;
+import java.io.UnsupportedEncodingException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.Charset;
 import java.util.FormatFlagsConversionMismatchException;
+import java.util.Formattable;
 import java.util.Formatter;
+import java.util.FormatterClosedException;
 import java.util.IllegalFormatConversionException;
+import java.util.IllegalFormatException;
 import java.util.Locale;
+import java.util.Random;
+import java.util.UnknownFormatFlagsException;
+import org.jspecify.annotations.Nullable;
 import org.junit.Test;
 
 public final class FormatterTest {
@@ -36,7 +61,280 @@ public final class FormatterTest {
   @Test
   @SuppressWarnings("nullness") // Testing a null Locale.
   public void upperCaseConversion_nullLocale() {
-    assertEquals("ABC", new Formatter((Locale) null).format("%S", "abc").toString());
+    Formatter formatter = new Formatter((Locale) null);
+    assertEquals("ABC", formatter.format("%S", "abc").toString());
+    assertNull(formatter.locale());
+  }
+
+  @Test
+  @SuppressWarnings("nullness") // Testing null Locale observed by Formattable.
+  public void formattable_observesFormatterLocale() {
+    Formattable probe =
+        (formatter, flags, width, precision) ->
+            formatter.format(
+                "loc="
+                    + (formatter.locale() == null ? "null" : formatter.locale().toLanguageTag()));
+    assertEquals("loc=null", new Formatter((Locale) null).format("%s", probe).toString());
+    assertEquals(
+        "loc=null", new Formatter((Locale) null).format((Locale) null, "%s", probe).toString());
+    assertEquals(
+        "loc=null",
+        new Formatter(Locale.forLanguageTag("de-DE"))
+            .format((Locale) null, "%s", probe)
+            .toString());
+    assertEquals(
+        "loc=de-DE",
+        new Formatter(Locale.US).format(Locale.forLanguageTag("de-DE"), "%s", probe).toString());
+  }
+
+  @Test
+  @SuppressWarnings("nullness") // Testing a null PrintStream.
+  public void constructor_nullPrintStream_throwsNpe() {
+    assertThrows(NullPointerException.class, () -> new Formatter((PrintStream) null));
+  }
+
+  @Test
+  public void constructor_outputStreamWithCharsets() throws Exception {
+    ByteArrayOutputStream defaultOut = new ByteArrayOutputStream();
+    try (Formatter f = new Formatter(defaultOut)) {
+      f.format("default %d", 1);
+    }
+    assertEquals("default 1", new String(defaultOut.toByteArray(), UTF_8));
+
+    ByteArrayOutputStream utf8Out = new ByteArrayOutputStream();
+    try (Formatter f = new Formatter(utf8Out, "UTF-8", Locale.US)) {
+      f.format("café %d", 42);
+      assertEquals(Locale.US, f.locale());
+    }
+    assertEquals("café 42", new String(utf8Out.toByteArray(), UTF_8));
+
+    ByteArrayOutputStream latin1Out = new ByteArrayOutputStream();
+    try (Formatter f = new Formatter(latin1Out, "ISO-8859-1")) {
+      f.format("café");
+    }
+    assertEquals("café", new String(latin1Out.toByteArray(), ISO_8859_1));
+
+    ByteArrayOutputStream asciiOut = new ByteArrayOutputStream();
+    try (Formatter f = new Formatter(asciiOut, "us-ascii")) {
+      f.format("hello");
+    }
+    assertEquals("hello", new String(asciiOut.toByteArray(), US_ASCII));
+
+    ByteArrayOutputStream utf8AliasOut = new ByteArrayOutputStream();
+    try (Formatter f = new Formatter(utf8AliasOut, "utf8", Locale.US)) {
+      f.format("café");
+    }
+    assertEquals("café", new String(utf8AliasOut.toByteArray(), UTF_8));
+
+    ByteArrayOutputStream latin1AliasOut = new ByteArrayOutputStream();
+    try (Formatter f = new Formatter(latin1AliasOut, "iso_8859_1", Locale.US)) {
+      f.format("ÄBC");
+    }
+    assertEquals("ÄBC", new String(latin1AliasOut.toByteArray(), ISO_8859_1));
+  }
+
+  @Test
+  @SuppressWarnings("nullness") // Testing null arguments to OutputStreamWriter and Formatter.
+  public void constructor_outputStreamInvalidCharset_throwsUnsupportedEncoding() {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    assertThrows(UnsupportedEncodingException.class, () -> new Formatter(out, "INVALID-CHARSET"));
+    assertThrows(
+        UnsupportedEncodingException.class, () -> new Formatter(out, "INVALID-CHARSET", Locale.US));
+    assertThrows(
+        UnsupportedEncodingException.class, () -> new OutputStreamWriter(out, "INVALID-CHARSET"));
+    assertThrows(NullPointerException.class, () -> new Formatter((OutputStream) null));
+    assertThrows(NullPointerException.class, () -> new Formatter((OutputStream) null, "UTF-8"));
+    assertThrows(
+        NullPointerException.class,
+        () -> new OutputStreamWriter((OutputStream) null, "INVALID-CHARSET"));
+    assertThrows(
+        NullPointerException.class,
+        () -> new Formatter((OutputStream) null, "INVALID-CHARSET", Locale.US));
+  }
+
+  @Test
+  public void constructor_fileAndFileName() throws Exception {
+    File baseDir =
+        new File(
+            System.getProperty("java.io.tmpdir") + "/formatter_test_" + new Random().nextInt());
+    assertTrue(baseDir.mkdirs());
+    File file1 = new File(baseDir, "f1.txt");
+    File file2 = new File(baseDir, "f2.txt");
+    File file3 = new File(baseDir, "f3.txt");
+    File file4 = new File(baseDir, "f4.txt");
+    File file5 = new File(baseDir, "f5.txt");
+    File file6 = new File(baseDir, "f6.txt");
+    File file7 = new File(baseDir, "f7.txt");
+    try {
+      try (Formatter f = new Formatter(file1)) {
+        f.format("file1 %d", 1);
+      }
+      assertEquals("file1 1", readFile(file1, UTF_8));
+
+      try (Formatter f = new Formatter(file2, "ISO-8859-1")) {
+        f.format("ÄBC %d", 2);
+      }
+      assertEquals("ÄBC 2", readFile(file2, ISO_8859_1));
+
+      try (Formatter f = new Formatter(file3, "UTF-8", Locale.US)) {
+        f.format("file3 %s", "ok");
+        assertEquals(Locale.US, f.locale());
+      }
+      assertEquals("file3 ok", readFile(file3, UTF_8));
+
+      try (Formatter f = new Formatter(file4.getPath())) {
+        f.format("path1 %d", 4);
+      }
+      assertEquals("path1 4", readFile(file4, UTF_8));
+
+      try (Formatter f = new Formatter(file5.getPath(), "US-ASCII")) {
+        f.format("path2 %d", 5);
+      }
+      assertEquals("path2 5", readFile(file5, US_ASCII));
+
+      try (Formatter f = new Formatter(file6.getPath(), "UTF-8", null)) {
+        f.format("path3 %S", "abc");
+        assertNull(f.locale());
+      }
+      assertEquals("path3 ABC", readFile(file6, UTF_8));
+
+      // Overwriting an existing file truncates its previous content.
+      try (Formatter f = new Formatter(file1)) {
+        f.format("short");
+      }
+      assertEquals("short", readFile(file1, UTF_8));
+
+      // Invalid charset on File / fileName constructors throws without creating or truncating
+      // files.
+      assertThrows(
+          UnsupportedEncodingException.class, () -> new Formatter(file7, "INVALID-CHARSET"));
+      assertFalse(file7.exists());
+      assertThrows(
+          UnsupportedEncodingException.class,
+          () -> new Formatter(file7.getPath(), "INVALID-CHARSET", Locale.US));
+      assertFalse(file7.exists());
+      assertThrows(
+          UnsupportedEncodingException.class, () -> new Formatter(file1, "INVALID-CHARSET"));
+      assertEquals("short", readFile(file1, UTF_8));
+
+      // Non-existent parent directory or directory path throws FileNotFoundException, whereas an
+      // invalid charset on a missing parent still fails charset validation first.
+      File missingParent = new File(baseDir, "no_such_dir/file.txt");
+      assertThrows(
+          UnsupportedEncodingException.class,
+          () -> new Formatter(missingParent, "INVALID-CHARSET", Locale.US));
+      assertThrows(FileNotFoundException.class, () -> new Formatter(missingParent));
+      assertThrows(FileNotFoundException.class, () -> new Formatter(missingParent.getPath()));
+      assertThrows(FileNotFoundException.class, () -> new Formatter(baseDir));
+      assertThrows(FileNotFoundException.class, () -> new Formatter(baseDir, "UTF-8", Locale.US));
+    } finally {
+      file1.delete();
+      file2.delete();
+      file3.delete();
+      file4.delete();
+      file5.delete();
+      file6.delete();
+      file7.delete();
+      baseDir.delete();
+    }
+  }
+
+  @Test
+  public void lifecycle_closeFlushAndIoException() {
+    StringBuilder sb = new StringBuilder();
+    Formatter f = new Formatter(sb, Locale.US);
+    assertSame(sb, f.out());
+    assertEquals(Locale.US, f.locale());
+    assertNull(f.ioException());
+    f.format("hi");
+    f.flush();
+    assertEquals("hi", f.toString());
+    f.close();
+    f.close(); // Idempotent.
+    assertNull(f.ioException());
+    assertThrows(FormatterClosedException.class, () -> f.format("x"));
+    assertThrows(FormatterClosedException.class, f::out);
+    assertThrows(FormatterClosedException.class, f::locale);
+    assertThrows(FormatterClosedException.class, f::flush);
+    assertThrows(FormatterClosedException.class, f::toString);
+
+    ByteArrayOutputStream os = new ByteArrayOutputStream();
+    try (Formatter buffered = new Formatter(os)) {
+      buffered.format("buffered");
+      buffered.flush();
+      assertEquals("buffered", new String(os.toByteArray(), UTF_8));
+    }
+
+    IOException appendEx = new IOException("append");
+    IOException flushEx = new IOException("flush");
+    IOException closeEx = new IOException("close");
+    FailingAppendable failingDest = new FailingAppendable(appendEx, flushEx, closeEx);
+    Formatter failing = new Formatter(failingDest, Locale.US);
+    failing.format("x");
+    assertSame(appendEx, failing.ioException());
+    failing.flush();
+    assertSame(flushEx, failing.ioException());
+    failing.close();
+    assertSame(closeEx, failing.ioException());
+  }
+
+  @Test
+  @SuppressWarnings("nullness") // Testing null argument to UnknownFormatFlagsException.
+  public void unknownFormatFlagsException() {
+    UnknownFormatFlagsException ex = new UnknownFormatFlagsException("#+");
+    assertTrue(ex instanceof IllegalFormatException);
+    assertEquals("#+", ex.getFlags());
+    assertEquals("Flags = #+", ex.getMessage());
+    assertThrows(NullPointerException.class, () -> new UnknownFormatFlagsException(null));
+  }
+
+  private static final class FailingAppendable implements Appendable, Flushable, Closeable {
+    private final IOException appendEx;
+    private final IOException flushEx;
+    private final IOException closeEx;
+
+    FailingAppendable(IOException appendEx, IOException flushEx, IOException closeEx) {
+      this.appendEx = appendEx;
+      this.flushEx = flushEx;
+      this.closeEx = closeEx;
+    }
+
+    @Override
+    public Appendable append(@Nullable CharSequence csq) throws IOException {
+      throw appendEx;
+    }
+
+    @Override
+    public Appendable append(@Nullable CharSequence csq, int start, int end) throws IOException {
+      throw appendEx;
+    }
+
+    @Override
+    public Appendable append(char c) throws IOException {
+      throw appendEx;
+    }
+
+    @Override
+    public void flush() throws IOException {
+      throw flushEx;
+    }
+
+    @Override
+    public void close() throws IOException {
+      throw closeEx;
+    }
+  }
+
+  private static String readFile(File file, Charset charset) throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    try (FileInputStream in = new FileInputStream(file)) {
+      byte[] buf = new byte[256];
+      int n;
+      while ((n = in.read(buf)) != -1) {
+        out.write(buf, 0, n);
+      }
+    }
+    return new String(out.toByteArray(), charset);
   }
 
   @Test
