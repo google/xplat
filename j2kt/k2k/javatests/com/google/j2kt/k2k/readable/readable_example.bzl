@@ -29,7 +29,6 @@ def readable_example(
         testonly = 1,
         name = "readable_golden",
         target = ":cleaned",
-        include_readable_source_maps = generate_readable_source_maps,
     )
 
     sh_test(
@@ -43,9 +42,15 @@ def readable_example(
         tags = ["j2kt", "golden"],
     )
 
+    native.filegroup(
+        name = "cleaned_kt",
+        srcs = [":cleaned"],
+        output_group = "kt",
+    )
+
     kt_jvm_library(
         name = name,
-        srcs = [":cleaned"],
+        common_srcs = [":cleaned_kt"],
         deps = deps + ["//third_party/java_src/xplat/j2kt/jre/java:jre-j2kt-jvm"],
         tags = ["manual"],
     )
@@ -57,24 +62,37 @@ def readable_example(
     )
 
 def _golden_output_impl(ctx):
+    kt_dir = ctx.file.target
     output = ctx.actions.declare_directory(ctx.label.name)
-    pkg = ctx.label.package + "/" if ctx.label.package else ""
-    prefix = pkg + ctx.attr.target.label.name + "/" + pkg
-    files = list(ctx.files.target)
-    if ctx.attr.include_readable_source_maps:
-        files.extend(ctx.attr.target[OutputGroupInfo].readable_source_maps.to_list())
+    readable_name = ctx.label.package.rsplit("/", 1)[-1]
     args = ctx.actions.args()
+    args.add(kt_dir.path)
     args.add(output.path)
-    for f in files:
-        rel = f.short_path.removeprefix(prefix)
-        args.add(f.path)
-        args.add(rel + ".txt")
+    args.add(readable_name)
     ctx.actions.run_shell(
-        inputs = files,
+        inputs = [kt_dir],
         outputs = [output],
         arguments = [args],
         mnemonic = "K2kGoldenOutputCopy",
-        command = 'set -e; out="$1"; shift; while [ "$#" -gt 0 ]; do src="$1"; rel="$2"; shift 2; mkdir -p "$(dirname "$out/$rel")"; cp -f "$src" "$out/$rel"; done',
+        command = """
+            set -euo pipefail
+            out="$(pwd)/$2"
+            readable_name="$3"
+            mkdir -p -- "$out"
+            cd -- "$1"
+            while IFS= read -r -d "" f; do
+                f="${f#./}"
+                # Normalize the path relative to readable_name to avoid extra dirs,
+                # matching J2CL's readable_example.bzl.
+                rel="${f#"$readable_name/"}"
+                if [ -e "$out/$rel.txt" ]; then
+                    echo "Duplicate golden output path: $rel.txt" >&2
+                    exit 1
+                fi
+                mkdir -p -- "$out/$(dirname -- "$rel")"
+                cp -f -- "$f" "$out/$rel.txt"
+            done < <(find -L . -type f ! -name '*.map' -print0)
+        """,
     )
     return [DefaultInfo(files = depset([output]), runfiles = ctx.runfiles([output]))]
 
@@ -83,11 +101,8 @@ _golden_output = rule(
     doc = "Copies cleaned K2K outputs into a golden directory artifact with .txt suffix.",
     attrs = {
         "target": attr.label(
-            allow_files = True,
+            allow_single_file = True,
             mandatory = True,
-        ),
-        "include_readable_source_maps": attr.bool(
-            default = False,
         ),
     },
 )

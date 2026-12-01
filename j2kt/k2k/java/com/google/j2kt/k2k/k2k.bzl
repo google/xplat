@@ -7,64 +7,93 @@ load("//third_party/bazel_rules/rules_java/java/common:java_info.bzl", "JavaInfo
 def _derive_module_name(ctx):
     return "_".join([p for p in [ctx.label.package, ctx.label.name] if p]).replace("/", ".")
 
-def _k2k_clean_impl(ctx):
-    kt_outputs = []
-    map_outputs = []
-    readable_map_outputs = []
-    for src in ctx.files.srcs:
-        out = ctx.actions.declare_file(ctx.label.name + "/" + src.path)
-        kt_outputs.append(out)
-        map_out = ctx.actions.declare_file(ctx.label.name + "/" + src.path + ".map")
-        map_outputs.append(map_out)
-        if ctx.attr.readable_source_maps:
-            readable_map_out = ctx.actions.declare_file(
-                ctx.label.name + "/" + src.path + ".mappings",
-            )
-            readable_map_outputs.append(readable_map_out)
+def _kt_src_path(file):
+    return file.path if file.extension == "kt" else None
 
-    classpath_depset = depset(
-        transitive = [
-            dep[JavaInfo].transitive_compile_time_jars
-            for dep in ctx.attr.deps + [ctx.attr._jre]
-        ],
-    )
+def k2k_clean_action(
+        ctx,
+        cleaner,
+        srcs,
+        output_dir,
+        classpath = depset(),
+        klibs = depset(),
+        kotlincopts = [],
+        readable_source_maps = False):
+    """Registers the action that runs the K2K cleaner.
 
-    output_dir = (
-        ctx.bin_dir.path + "/" +
-        (ctx.label.package + "/" if ctx.label.package else "") +
-        ctx.label.name
-    )
-
+    Args:
+      ctx: The rule context.
+      cleaner: The K2K cleaner executable.
+      srcs: The files and tree artifacts containing the Kotlin sources to clean. Only the `.kt`
+        files are cleaned.
+      output_dir: The tree artifact receiving the Kotlin sources and the source maps of the ones
+        modified by the cleaner.
+      classpath: A depset of the jars the Kotlin sources are resolved against.
+      klibs: A depset of the klibs the Kotlin sources are resolved against.
+      kotlincopts: The kotlinc options used to resolve the Kotlin sources.
+      readable_source_maps: Whether to also generate human-readable `.kt.mappings` files.
+    """
     args = ctx.actions.args()
     args.use_param_file("@%s", use_always = True)
     args.set_param_file_format("multiline")
-    args.add("-output", output_dir)
-    if ctx.attr.readable_source_maps:
+    args.add("-output", output_dir.path)
+    if readable_source_maps:
         args.add("-readablesourcemaps")
-    kotlincopts = ["-module-name=" + _derive_module_name(ctx)] + ctx.attr.kotlincopts
     args.add_all(kotlincopts, format_each = "-kotlincOptions=%s")
-    args.add_joined("-classpath", classpath_depset, join_with = ctx.configuration.host_path_separator)
-    args.add_all(ctx.files.srcs)
+    args.add_joined("-classpath", classpath, join_with = ctx.configuration.host_path_separator)
+    args.add_joined("-klibs", klibs, join_with = ctx.configuration.host_path_separator)
+    args.add_all(srcs, map_each = _kt_src_path)
 
     ctx.actions.run(
-        inputs = depset(
-            direct = ctx.files.srcs,
-            transitive = [classpath_depset],
-        ),
-        outputs = kt_outputs + map_outputs + readable_map_outputs,
-        executable = ctx.executable._cleaner,
+        inputs = depset(srcs, transitive = [classpath, klibs]),
+        outputs = [output_dir],
+        executable = cleaner,
         arguments = [args],
         mnemonic = "K2kClean",
         progress_message = "Cleaning Kotlin sources: %{label}",
     )
 
-    return [
-        DefaultInfo(files = depset(kt_outputs)),
-        OutputGroupInfo(
-            kt = depset(kt_outputs),
-            source_maps = depset(map_outputs),
-            readable_source_maps = depset(readable_map_outputs),
+def _k2k_clean_impl(ctx):
+    # Contains the Kotlin sources and the source maps of the ones modified by the cleaner.
+    kt_all_dir = ctx.actions.declare_directory(ctx.label.name + ".kt-all")
+
+    k2k_clean_action(
+        ctx,
+        cleaner = ctx.executable._cleaner,
+        srcs = ctx.files.srcs,
+        output_dir = kt_all_dir,
+        classpath = depset(
+            transitive = [
+                dep[JavaInfo].transitive_compile_time_jars
+                for dep in ctx.attr.deps + [ctx.attr._jre]
+            ],
         ),
+        kotlincopts = ["-module-name=" + _derive_module_name(ctx)] + ctx.attr.kotlincopts,
+        readable_source_maps = ctx.attr.readable_source_maps,
+    )
+
+    # Only contains the Kotlin sources, so that it can be passed to a Kotlin compilation.
+    kt_dir = ctx.actions.declare_directory(ctx.label.name + ".kt")
+    filter_args = ctx.actions.args()
+    filter_args.add(kt_all_dir.path)
+    filter_args.add(kt_dir.path)
+    ctx.actions.run_shell(
+        inputs = [kt_all_dir],
+        outputs = [kt_dir],
+        arguments = [filter_args],
+        mnemonic = "K2kFilter",
+        progress_message = "Filtering cleaned Kotlin sources: %{label}",
+        command = """
+            set -euo pipefail
+            out="$(pwd)/$2"
+            cd -- "$1"
+            find . -name '*.kt' -exec cp --parents -t "$out" {} +
+        """,
+    )
+
+    return [
+        DefaultInfo(files = depset([kt_all_dir])),
+        OutputGroupInfo(kt = depset([kt_dir])),
     ]
 
 k2k_clean = rule(

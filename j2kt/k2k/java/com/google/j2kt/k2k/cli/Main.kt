@@ -16,21 +16,17 @@
 package com.google.j2kt.k2k.cli
 
 import com.google.j2kt.k2k.Cleaner
-import com.google.j2kt.k2k.model.FileInfo
 import java.io.File
 
 object Main {
   @JvmStatic
   fun main(rawArgs: Array<String>) {
     val args = Args.parse(rawArgs)
-    val sources =
-      args.sources.map { inFile ->
-        FileInfo(inputPath = inFile, outputPath = File(args.output, inFile.path))
-      }
     val classpath = args.classpath.split(File.pathSeparator).filter { it.isNotEmpty() }.map(::File)
     val klibs = args.klibs.split(File.pathSeparator).filter { it.isNotEmpty() }.map(::File)
     Cleaner.clean(
-      sources = sources,
+      sources = args.sources,
+      outputDir = args.output,
       classpath = classpath,
       klibs = klibs,
       kotlincOptions = args.kotlincOptions,

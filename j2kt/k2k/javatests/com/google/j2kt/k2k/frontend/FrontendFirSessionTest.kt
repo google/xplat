@@ -16,7 +16,6 @@
 package com.google.j2kt.k2k.frontend
 
 import com.google.common.truth.Truth.assertThat
-import com.google.j2kt.k2k.model.FileInfo
 import java.io.File
 import org.jetbrains.kotlin.KtIoFileSourceFile
 import org.jetbrains.kotlin.backend.common.serialization.serializeModuleIntoKlib
@@ -225,7 +224,7 @@ class FrontendFirSessionTest {
   ): FirFile {
     val srcFile = tempFolder.newFile("Consumer.kt").apply { writeText(source) }
     return Frontend.parseLibrary(
-        sources = listOf(FileInfo(srcFile, srcFile)),
+        sources = listOf(srcFile),
         classpath = classpath,
         kotlincOptions = kotlincOptions,
         captureOriginalText = false,

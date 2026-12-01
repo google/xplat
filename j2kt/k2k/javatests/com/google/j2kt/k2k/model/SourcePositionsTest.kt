@@ -279,7 +279,7 @@ class SourcePositionsTest {
     file.writeText(source)
     val sourceMapJson =
       Frontend.parseLibrary(
-          sources = listOf(FileInfo(file, file)),
+          sources = listOf(file),
           classpath = emptyList(),
           kotlincOptions = emptyList(),
           captureOriginalText = false,
@@ -307,11 +307,33 @@ class SourcePositionsTest {
     assertThat(stmtMapping.identifier).isEmpty()
   }
 
+  @Test
+  fun compilationUnit_packageRelativePath_handlesRegularDefaultAndEscapedPackages() {
+    val regularFile =
+      tempFolder.newFile("Regular.kt").apply { writeText("package foo.bar\nclass Regular\n") }
+    val defaultPkgFile =
+      tempFolder.newFile("DefaultPkg.kt").apply { writeText("class DefaultPkg\n") }
+    val escapedPkgFile =
+      tempFolder.newFile("Escaped.kt").apply { writeText("package `in`.foo\nclass Escaped\n") }
+
+    Frontend.parseLibrary(
+        sources = listOf(regularFile, defaultPkgFile, escapedPkgFile),
+        classpath = emptyList(),
+        kotlincOptions = emptyList(),
+        captureOriginalText = false,
+      )
+      .use { library ->
+        assertThat(library.compilationUnits.map { it.packageRelativePath })
+          .containsExactly("foo/bar/Regular.kt", "DefaultPkg.kt", "in/foo/Escaped.kt")
+          .inOrder()
+      }
+  }
+
   private fun withParsedFile(source: String, block: (KtFile) -> Unit) {
     val file = tempFolder.newFile("Test.kt")
     file.writeText(source)
     Frontend.parseLibrary(
-        sources = listOf(FileInfo(file, file)),
+        sources = listOf(file),
         classpath = emptyList(),
         kotlincOptions = emptyList(),
         captureOriginalText = false,

@@ -16,7 +16,6 @@
 package com.google.j2kt.k2k.frontend
 
 import com.google.j2kt.k2k.model.CompilationUnit
-import com.google.j2kt.k2k.model.FileInfo
 import com.google.j2kt.k2k.model.Library
 import com.intellij.openapi.util.Disposer
 import java.io.File
@@ -27,20 +26,20 @@ import org.jetbrains.kotlin.psi.KtPsiFactory
 
 object Frontend {
   fun parseLibrary(
-    sources: List<FileInfo>,
+    sources: List<File>,
     classpath: List<File>,
     kotlincOptions: List<String>,
-    captureOriginalText: Boolean,
+    captureOriginalText: Boolean = true,
   ): Library {
     val disposable = Disposer.newDisposable()
     try {
       val environment = FrontendKotlinCoreEnvironment.create(disposable, classpath, kotlincOptions)
       val psiFactory = KtPsiFactory(environment.project)
-      val compilationUnits = sources.map { fileInfo ->
-        val content = fileInfo.inputPath.readText()
+      val compilationUnits = sources.map { sourceFile ->
+        val content = sourceFile.readText()
         CompilationUnit(
-          fileInfo = fileInfo,
-          ktFile = psiFactory.createFile(fileInfo.inputPath.path, content),
+          sourceFile = sourceFile,
+          ktFile = psiFactory.createFile(sourceFile.path, content),
           captureOriginalText = captureOriginalText,
         )
       }
