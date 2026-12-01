@@ -20,9 +20,12 @@ import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -34,6 +37,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.PushbackInputStream;
@@ -42,7 +46,9 @@ import java.io.StreamTokenizer;
 import java.io.StringReader;
 import java.util.Collections;
 import java.util.Enumeration;
+import java.util.Formattable;
 import java.util.Formatter;
+import java.util.Locale;
 import java.util.Random;
 import org.junit.Test;
 
@@ -353,6 +359,64 @@ public class IoTest {
       fmt.format("hello, %d world", 1234);
       ps.flush();
       assertEquals("hello, 1234 world", os.toString());
+    }
+  }
+
+  @Test
+  @SuppressWarnings({
+    "nullness",
+    "FormatString",
+  }) // Testing null Locale, null/invalid format strings, and closed PrintStream behavior.
+  public void testPrintStreamFormatAndPrintf() {
+    Locale originalLocale = Locale.getDefault();
+    try {
+      Locale.setDefault(Locale.US);
+      ByteArrayOutputStream os = new ByteArrayOutputStream();
+      PrintStream ps = new PrintStream(os);
+      assertSame(ps, ps.format("count=%d ", 42));
+      assertSame(ps, ps.printf("%s=%.1f ", "pi", 3.14));
+      assertSame(ps, ps.format(Locale.forLanguageTag("de-DE"), "café %,d ", 1234));
+      assertSame(ps, ps.printf(Locale.forLanguageTag("ar-EG"), "%d ", 12));
+      assertSame(ps, ps.printf((Locale) null, "%S %s ", "hi", (Object) null));
+      assertSame(ps, ps.append("café!", 0, 4));
+      ps.flush();
+      assertEquals(
+          "count=42 pi=3.1 café 1.234 ١٢ HI null café", new String(os.toByteArray(), UTF_8));
+      assertThrows(NullPointerException.class, () -> ps.format((String) null));
+      assertThrows(NullPointerException.class, () -> ps.printf(Locale.US, (String) null));
+
+      // Verify no-locale format/printf use Locale.getDefault() rather than Locale.US.
+      Locale.setDefault(Locale.forLanguageTag("de-DE"));
+      ByteArrayOutputStream deOs = new ByteArrayOutputStream();
+      PrintStream dePs = new PrintStream(deOs);
+      dePs.format("%,d ", 1234);
+      dePs.printf("%,d", 1234);
+      dePs.flush();
+      assertEquals("1.234 1.234", new String(deOs.toByteArray(), UTF_8));
+
+      // Closed PrintStream sets error flag and returns without throwing or formatting.
+      dePs.close();
+      assertSame(dePs, dePs.format("ignored %d", 1));
+      assertSame(dePs, dePs.format(Locale.US, "%z", 1));
+      Formattable mustNotRun =
+          (formatter, flags, width, precision) -> fail("Formattable invoked on closed PrintStream");
+      assertSame(dePs, dePs.format(Locale.US, "%s", mustNotRun));
+      assertTrue(dePs.checkError());
+
+      // Underlying OutputStream IOException sets error flag.
+      PrintStream failingPs =
+          new PrintStream(
+              new OutputStream() {
+                @Override
+                public void write(int b) throws IOException {
+                  throw new IOException("write failed");
+                }
+              });
+      assertFalse(failingPs.checkError());
+      assertSame(failingPs, failingPs.format("hello %d", 1));
+      assertTrue(failingPs.checkError());
+    } finally {
+      Locale.setDefault(originalLocale);
     }
   }
 

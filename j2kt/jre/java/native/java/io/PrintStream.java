@@ -15,6 +15,8 @@
  */
 package java.io;
 
+import java.util.Formatter;
+import java.util.Locale;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
@@ -31,6 +33,30 @@ public class PrintStream extends FilterOutputStream implements Appendable {
 
   public PrintStream(@Nullable OutputStream out) {
     super(out);
+  }
+
+  public PrintStream format(String format, @Nullable Object... args) {
+    return format(Locale.getDefault(), format, args);
+  }
+
+  public PrintStream format(@Nullable Locale l, String format, @Nullable Object... args) {
+    if (out == null) {
+      setError();
+      return this;
+    }
+    if (format == null) {
+      throw new NullPointerException("format == null");
+    }
+    new Formatter(this, l).format(format, args);
+    return this;
+  }
+
+  public PrintStream printf(String format, @Nullable Object... args) {
+    return format(format, args);
+  }
+
+  public PrintStream printf(@Nullable Locale l, String format, @Nullable Object... args) {
+    return format(l, format, args);
   }
 
   public void print(boolean x) {
@@ -184,16 +210,6 @@ public class PrintStream extends FilterOutputStream implements Appendable {
     }
   }
 
-  private void write(char[] buf) {
-    for (char ch : buf) {
-      write(ch);
-    }
-  }
-
-  private void write(String s) {
-    write(s.toCharArray());
-  }
-
   public boolean checkError() {
     flush();
     return ioError;
@@ -224,7 +240,7 @@ public class PrintStream extends FilterOutputStream implements Appendable {
   @Override
   public PrintStream append(@Nullable CharSequence csq, int start, int end) {
     CharSequence cs = (csq == null ? "null" : csq);
-    write(cs.subSequence(start, end).toString());
+    print(cs.subSequence(start, end).toString());
     return this;
   }
 
