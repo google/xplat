@@ -26,6 +26,8 @@ import org.jetbrains.kotlin.config.moduleName
 import org.jetbrains.kotlin.fir.DependencyListForCliModule
 import org.jetbrains.kotlin.fir.FirSession
 import org.jetbrains.kotlin.library.KotlinLibrary
+import org.jetbrains.kotlin.library.builtInsPlatform
+import org.jetbrains.kotlin.library.impl.BuiltInsPlatform
 import org.jetbrains.kotlin.library.loader.KlibLoader
 import org.jetbrains.kotlin.library.loader.reportLoadingProblemsIfAny
 import org.jetbrains.kotlin.name.Name
@@ -47,6 +49,10 @@ internal object FrontendFirSession {
     val projectEnvironment = environment.toVfsBasedProjectEnvironment()
     val librariesScope = projectEnvironment.getSearchScopeForProjectLibraries()
     val resolvedLibraries = loadKlibs(klibs)
+    val isNative = resolvedLibraries.any { it.builtInsPlatform == BuiltInsPlatform.NATIVE }
+    require(!isNative || configuration.jvmClasspathRoots.isEmpty()) {
+      "Cannot combine JVM classpath entries with Kotlin/Native klibs"
+    }
     val libraryList =
       DependencyListForCliModule.build(Name.identifier(moduleName)) {
         dependencies(configuration.jvmClasspathRoots.map { it.absolutePath })
@@ -67,6 +73,8 @@ internal object FrontendFirSession {
         librariesScope = librariesScope,
         isCommonSource = { false },
         fileBelongsToModule = { _, _ -> true },
+        // Kotlin/Native klibs are resolved without a JDK.
+        useJvmMappedScopes = !isNative,
       )
     // In multiplatform mode, prepareJKlibSessions returns common sessions before the platform
     // session; select the platform session, which owns all non-common source files.

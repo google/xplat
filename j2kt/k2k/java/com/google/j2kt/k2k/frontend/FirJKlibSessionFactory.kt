@@ -63,15 +63,22 @@ import org.jetbrains.kotlin.platform.jvm.JvmPlatforms
 import org.jetbrains.kotlin.utils.addToStdlib.runIf
 import org.jetbrains.kotlin.utils.addToStdlib.shouldNotBeCalled
 
-// Copied from Kotlin 2.4.21:
+// Copied and modified from Kotlin 2.4.21:
 // https://github.com/JetBrains/kotlin/blob/v2.4.21/compiler/cli/cli-jklib/src/org/jetbrains/kotlin/cli/jklib/FirJKlibSessionFactory.kt
 //
-// Locally modified only for package placement, `internal` visibility, explicit imports, and
-// formatting. Kept as a copy because the upstream `prepareJKlibSessions` function in
-// `jklib-compiler` is `internal` and cannot be called directly. Once K2K stabilizes and upstream
-// visibility is opened up, remove this copy and depend on it directly.
+// Locally modified only for package placement, `internal` visibility, explicit imports,
+// formatting, and the changes marked with `MODIFIED BY GOOGLE`. Kept as a copy because the
+// upstream `prepareJKlibSessions` function in `jklib-compiler` is `internal` and cannot be called
+// directly. Once K2K stabilizes and upstream visibility is opened up, remove this copy and depend
+// on it directly.
 @OptIn(SessionConfiguration::class)
-internal object FirJKlibSessionFactory :
+// MODIFIED BY GOOGLE.
+// The factory is a class so that the JVM-mapped scopes can be disabled per instance. See
+// `createKotlinScopeProviderForLibrarySession`.
+// Original code:
+// internal object FirJKlibSessionFactory :
+internal class FirJKlibSessionFactory(private val useJvmMappedScopes: Boolean) :
+  // END OF MODIFICATION.
   FirAbstractSessionFactory<FirJKlibSessionFactory.Context>() {
   override fun createPlatformSpecificSharedProviders(
     session: FirSession,
@@ -174,6 +181,15 @@ internal object FirJKlibSessionFactory :
   }
 
   override fun createKotlinScopeProviderForLibrarySession(): FirKotlinScopeProvider {
+    // MODIFIED BY GOOGLE.
+    // Kotlin/Native klibs are resolved without a JDK. The Java classes the Kotlin classes are
+    // mapped to on the JVM (e.g. `java.util.List`) may then be Kotlin classes extending the Kotlin
+    // classes mapped to them (e.g. in the J2KT Native JRE), which makes the JVM-mapped scopes
+    // recurse infinitely.
+    if (!useJvmMappedScopes) {
+      return FirKotlinScopeProvider()
+    }
+    // END OF MODIFICATION.
     return FirKotlinScopeProvider(::wrapScopeWithJvmMapped)
   }
 
@@ -253,6 +269,11 @@ internal object FirJKlibSessionFactory :
     moduleData: FirModuleData,
     languageVersionSettings: LanguageVersionSettings,
   ): FirKotlinScopeProvider {
+    // MODIFIED BY GOOGLE.
+    if (!useJvmMappedScopes) {
+      return FirKotlinScopeProvider()
+    }
+    // END OF MODIFICATION.
     if (languageVersionSettings.getFlag(AnalysisFlags.stdlibCompilation) && moduleData.isCommon) {
       return FirKotlinScopeProvider()
     }
@@ -342,7 +363,13 @@ internal fun <F> prepareJKlibSessions(
   librariesScope: AbstractProjectFileSearchScope,
   isCommonSource: (F) -> Boolean,
   fileBelongsToModule: (F, String) -> Boolean,
+  // MODIFIED BY GOOGLE.
+  useJvmMappedScopes: Boolean,
+  // END OF MODIFICATION.
 ): List<SessionWithSources<F>> {
+  // MODIFIED BY GOOGLE.
+  val sessionFactory = FirJKlibSessionFactory(useJvmMappedScopes)
+  // END OF MODIFICATION.
   val predefinedJavaComponents = FirSharableJavaComponents(firCachesFactoryForCliMode)
   val packagePartProviderForLibraries = projectEnvironment.getPackagePartProvider(librariesScope)
 
@@ -358,7 +385,11 @@ internal fun <F> prepareJKlibSessions(
     isScript = { false },
     fileBelongsToModule,
     createSharedLibrarySession = {
-      FirJKlibSessionFactory.createSharedLibrarySession(
+      // MODIFIED BY GOOGLE.
+      // Original code:
+      // FirJKlibSessionFactory.createSharedLibrarySession(
+      sessionFactory.createSharedLibrarySession(
+        // END OF MODIFICATION.
         rootModuleName,
         projectEnvironment,
         extensionRegistrars,
@@ -369,7 +400,11 @@ internal fun <F> prepareJKlibSessions(
       )
     },
     createLibrarySession = { sharedLibrarySession ->
-      FirJKlibSessionFactory.createLibrarySession(
+      // MODIFIED BY GOOGLE.
+      // Original code:
+      // FirJKlibSessionFactory.createLibrarySession(
+      sessionFactory.createLibrarySession(
+        // END OF MODIFICATION.
         resolvedLibraries,
         sharedLibrarySession,
         libraryList.moduleDataProvider,
@@ -383,7 +418,11 @@ internal fun <F> prepareJKlibSessions(
       )
     },
     createSourceSession = { moduleData, kmpModuleKind, sessionConfigurator ->
-      FirJKlibSessionFactory.createSourceSession(
+      // MODIFIED BY GOOGLE.
+      // Original code:
+      // FirJKlibSessionFactory.createSourceSession(
+      sessionFactory.createSourceSession(
+        // END OF MODIFICATION.
         moduleData = moduleData,
         javaSourcesScope = projectEnvironment.getSearchScopeForProjectJavaSources(),
         projectEnvironment = projectEnvironment,

@@ -43,6 +43,7 @@ import org.jetbrains.kotlin.library.writer.includeMetadata
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.util.metadataVersion
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -158,6 +159,64 @@ class FrontendFirSessionTest {
     assertThat(useJava.returnTypeRef.coneType.classId).isEqualTo(INT_CLASS_ID)
   }
 
+  @Test
+  fun resolveFir_nativeKlibWithJvmMappedCycle_resolvesWithoutStackOverflow() {
+    val stdlibKlib =
+      buildHeaderKlib(
+        "stdlib_stub",
+        BuiltInsPlatform.NATIVE,
+        """
+        package kotlin.collections
+        interface MutableList<E> {
+          fun countItems(): Int
+        }
+        """
+          .trimIndent(),
+      )
+    val jreKlib =
+      buildHeaderKlib(
+        "jre_native_stub",
+        BuiltInsPlatform.NATIVE,
+        """
+        package java.util
+        interface List<E> : kotlin.collections.MutableList<E>
+        """
+          .trimIndent(),
+        klibs = listOf(stdlibKlib),
+      )
+
+    val firFile =
+      resolveSource(
+        source =
+          """
+          package consumer
+          import java.util.List
+          fun sizeOf(list: List<Any>) = list.countItems()
+          """
+            .trimIndent(),
+        classpath = emptyList(),
+        klibs = listOf(stdlibKlib, jreKlib),
+      )
+
+    val sizeOf = firFile.findFunction("sizeOf")
+    assertThat(sizeOf.valueParameters.single().returnTypeRef.coneType.classId)
+      .isEqualTo(JAVA_LIST_CLASS_ID)
+    assertThat(sizeOf.returnTypeRef.coneType.classId).isEqualTo(INT_CLASS_ID)
+  }
+
+  @Test
+  fun resolveFir_nativeKlibWithJvmClasspath_throws() {
+    val klib = buildHeaderKlib("klib_dep_native", BuiltInsPlatform.NATIVE, KLIB_DEP_SOURCE)
+
+    assertThrows(IllegalArgumentException::class.java) {
+      resolveSource(
+        source = "package consumer",
+        classpath = listOf(javaDepJar),
+        klibs = listOf(klib),
+      )
+    }
+  }
+
   private fun resolveSource(
     source: String,
     classpath: List<File>,
@@ -181,6 +240,7 @@ class FrontendFirSessionTest {
     moduleName: String,
     platform: BuiltInsPlatform,
     source: String,
+    klibs: List<File> = emptyList(),
   ): File {
     val srcFile = tempFolder.newFile("$moduleName.kt").apply { writeText(source) }
     val klibFile = File(tempFolder.root, "$moduleName.klib")
@@ -192,7 +252,7 @@ class FrontendFirSessionTest {
       )
       .use { library ->
         val configuration = library.environment.configuration
-        val session = FrontendFirSession.create(library.environment, library.ktFiles, emptyList())
+        val session = FrontendFirSession.create(library.environment, library.ktFiles, klibs)
         val rawFirFiles =
           session.buildFirViaLightTree(
             listOf(KtIoFileSourceFile(srcFile)),
@@ -249,6 +309,7 @@ class FrontendFirSessionTest {
 
   private companion object {
     val JAVA_DEP_CLASS_ID = ClassId.topLevel(FqName("test.javadep.JavaDep"))
+    val JAVA_LIST_CLASS_ID = ClassId.topLevel(FqName("java.util.List"))
     val KLIB_DEP_CLASS_ID = ClassId.topLevel(FqName("test.klibdep.KlibDep"))
     val INT_CLASS_ID = ClassId.topLevel(FqName("kotlin.Int"))
 
