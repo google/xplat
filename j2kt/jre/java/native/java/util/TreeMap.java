@@ -707,6 +707,7 @@ public class TreeMap<K extends @Nullable Object, V extends @Nullable Object>
     @Override
     public void remove() {
       checkState(last != null);
+      checkConcurrentModification(modCount, expectedModCount);
       removeInternal(last);
       expectedModCount = modCount;
       last = null;
