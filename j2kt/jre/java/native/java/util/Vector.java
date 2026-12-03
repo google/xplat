@@ -244,7 +244,7 @@ public class Vector<E extends @Nullable Object> extends AbstractList<E>
 
   public void setSize(int size) {
     checkArrayIndexOutOfBounds(size >= 0, size);
-    if (size > arrayList.size()) {
+    if (size < arrayList.size()) {
       removeRange(size, arrayList.size());
     } else {
       while (arrayList.size() < size) {
