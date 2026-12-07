@@ -5,14 +5,14 @@ interface Supplier<T> {
 }
 
 fun <X : Throwable> orElseThrow(supplier: Supplier<X>) {
-  throw supplier.get()!!
+  throw supplier.get()
 }
 
 fun <X : Throwable> orElseThrowLocal(supplier: Supplier<X>) {
   val e = supplier.get()
-  throw e!!
+  throw e
 }
 
-fun nonNullListElement(list: List<String>): String = list.get(0)!!
+fun nonNullListElement(list: List<String>): String = list.get(0)
 
-fun nonNullArrayElement(array: Array<String>): String = array[0]!!
+fun nonNullArrayElement(array: Array<String>): String = array[0]

@@ -18,6 +18,7 @@ package com.google.j2kt.k2k
 import com.google.j2kt.k2k.frontend.Frontend
 import com.google.j2kt.k2k.model.CompilationUnit
 import com.google.j2kt.k2k.model.Library
+import com.google.j2kt.k2k.passes.UnnecessaryAssertionRemover
 import java.io.File
 
 object Cleaner {
@@ -34,6 +35,9 @@ object Cleaner {
     if (sources.isEmpty()) return
     Frontend.parseLibrary(sources, classpath, kotlincOptions = kotlincOptions).use { library ->
       Frontend.resolveFir(library, klibs)
+      for (unit in library.compilationUnits) {
+        UnnecessaryAssertionRemover.run(unit)
+      }
       library.writeOutputs(outputDir, readableSourceMaps)
     }
   }
