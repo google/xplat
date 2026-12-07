@@ -19,7 +19,9 @@ open class SourceMap {
       count = count + 1
       i = i + 1
     }
-    this.runConsumer(count, Consumer { unused: String -> println(nonNull) })
+    this.runConsumer(count, Consumer { unused: String -> println(nonNull!!) })
     return "" + nonNull + count
   }
+
+  open fun unwrap(s: String): String = s!!
 }
