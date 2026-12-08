@@ -36,7 +36,7 @@ def k2k_clean_action(
     args = ctx.actions.args()
     args.use_param_file("@%s", use_always = True)
     args.set_param_file_format("multiline")
-    args.add("-output", output_dir.path)
+    args.add_all("-output", [output_dir], expand_directories = False)
     if readable_source_maps:
         args.add("-readablesourcemaps")
     args.add_all(kotlincopts, format_each = "-kotlincOptions=%s")
@@ -75,8 +75,7 @@ def _k2k_clean_impl(ctx):
     # Only contains the Kotlin sources, so that it can be passed to a Kotlin compilation.
     kt_dir = ctx.actions.declare_directory(ctx.label.name + ".kt")
     filter_args = ctx.actions.args()
-    filter_args.add(kt_all_dir.path)
-    filter_args.add(kt_dir.path)
+    filter_args.add_all([kt_all_dir, kt_dir], expand_directories = False)
     ctx.actions.run_shell(
         inputs = [kt_all_dir],
         outputs = [kt_dir],
