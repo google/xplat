@@ -66,6 +66,9 @@ class Arrays private constructor() {
         override fun add(index: Int, element: T) = throw UnsupportedOperationException()
 
         override fun removeAt(index: Int) = throw UnsupportedOperationException()
+
+        override fun subList(fromIndex: Int, toIndex: Int): MutableList<T> =
+          RandomAccessSubList(this, fromIndex, toIndex)
       }
     }
 

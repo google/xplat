@@ -18,11 +18,13 @@ package smoke;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.RandomAccess;
 import org.jspecify.annotations.Nullable;
 import org.junit.Test;
 
@@ -128,6 +130,44 @@ public class ArraysTest {
     assertEquals(-1, intListWithDuplicates.lastIndexOf(99));
 
     // TODO(b/239034072): Add tests for set on lists after varargs are fixed
+  }
+
+  @Test
+  public void testAsList_subListAndRandomAccess() {
+    List<String> list = Arrays.asList("a", "b", "c", "d");
+    assertTrue(list instanceof RandomAccess);
+
+    List<String> sub = list.subList(1, 3);
+    assertTrue(sub instanceof RandomAccess);
+    assertEquals(Arrays.asList("b", "c"), sub);
+    assertEquals(Arrays.asList("b", "c").hashCode(), sub.hashCode());
+    assertEquals("[b, c]", sub.toString());
+
+    List<String> nested = sub.subList(1, 2);
+    assertTrue(nested instanceof RandomAccess);
+    assertEquals(Arrays.asList("c"), nested);
+
+    assertEquals("c", nested.set(0, "C"));
+    assertEquals("C", sub.get(1));
+    assertEquals("C", list.get(2));
+
+    assertEquals("b", list.set(1, "B"));
+    assertEquals("B", sub.get(0));
+
+    assertThrows(UnsupportedOperationException.class, () -> list.add("e"));
+    assertThrows(UnsupportedOperationException.class, () -> list.remove(0));
+    assertThrows(UnsupportedOperationException.class, () -> sub.add("e"));
+    assertThrows(UnsupportedOperationException.class, () -> sub.remove(0));
+    assertThrows(UnsupportedOperationException.class, () -> sub.clear());
+
+    List<String> emptySub = list.subList(1, 1);
+    assertTrue(emptySub instanceof RandomAccess);
+    emptySub.clear();
+    assertEquals(4, list.size());
+
+    assertThrows(IndexOutOfBoundsException.class, () -> list.subList(-1, 2));
+    assertThrows(IndexOutOfBoundsException.class, () -> list.subList(0, 5));
+    assertThrows(IllegalArgumentException.class, () -> list.subList(3, 2));
   }
 
   // incompatible argument for parameter c of Arrays.binarySearch.

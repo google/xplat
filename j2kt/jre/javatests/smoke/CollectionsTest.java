@@ -33,12 +33,14 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.ConcurrentModificationException;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -102,6 +104,154 @@ public class CollectionsTest {
     list.add("World");
     assertTrue(list instanceof RandomAccess);
     assertTrue(list.subList(1, 1) instanceof RandomAccess);
+  }
+
+  private static class RandomAccessAbstractList<E extends @Nullable Object> extends AbstractList<E>
+      implements RandomAccess {
+    private final ArrayList<E> backing;
+    int removeRangeCalls = 0;
+
+    RandomAccessAbstractList(Collection<? extends E> initial) {
+      this.backing = new ArrayList<>(initial);
+    }
+
+    @Override
+    public E get(int index) {
+      return backing.get(index);
+    }
+
+    @Override
+    public int size() {
+      return backing.size();
+    }
+
+    @Override
+    public E set(int index, E element) {
+      return backing.set(index, element);
+    }
+
+    @Override
+    public void add(int index, E element) {
+      backing.add(index, element);
+      modCount++;
+    }
+
+    @Override
+    public E remove(int index) {
+      E removed = backing.remove(index);
+      modCount++;
+      return removed;
+    }
+
+    @Override
+    protected void removeRange(int fromIndex, int toIndex) {
+      removeRangeCalls++;
+      super.removeRange(fromIndex, toIndex);
+    }
+  }
+
+  @SuppressWarnings("JdkImmutableCollections")
+  @Test
+  public void testSubList_randomAccess() {
+    RandomAccessAbstractList<String> customRa =
+        new RandomAccessAbstractList<>(Arrays.asList("a", "b", "c", "d", "e"));
+    assertTrue(customRa instanceof RandomAccess);
+    List<String> sub = customRa.subList(1, 4);
+    assertTrue(sub instanceof RandomAccess);
+    assertEquals(Arrays.asList("b", "c", "d"), sub);
+    assertEquals(Arrays.asList("b", "c", "d").hashCode(), sub.hashCode());
+    assertEquals("[b, c, d]", sub.toString());
+    assertArrayEquals(new Object[] {"b", "c", "d"}, sub.toArray());
+
+    List<String> nested = sub.subList(1, 3);
+    assertTrue(nested instanceof RandomAccess);
+    assertEquals(Arrays.asList("c", "d"), nested);
+
+    assertEquals("c", nested.set(0, "C"));
+    assertEquals("C", customRa.get(2));
+    nested.add(1, "X");
+    assertEquals(Arrays.asList("C", "X", "d"), nested);
+    assertEquals(Arrays.asList("b", "C", "X", "d"), sub);
+    assertEquals(Arrays.asList("a", "b", "C", "X", "d", "e"), customRa);
+    assertEquals("X", nested.remove(1));
+    assertEquals(Arrays.asList("b", "C", "d"), sub);
+    nested.clear();
+    assertEquals(1, customRa.removeRangeCalls);
+    assertTrue(nested.isEmpty());
+    assertEquals(Arrays.asList("b"), sub);
+    assertEquals(Arrays.asList("a", "b", "e"), customRa);
+
+    customRa.add("f");
+    assertThrows(ConcurrentModificationException.class, () -> sub.get(0));
+    assertThrows(ConcurrentModificationException.class, () -> sub.size());
+    assertThrows(ConcurrentModificationException.class, () -> sub.iterator());
+    assertThrows(ConcurrentModificationException.class, () -> sub.equals(Arrays.asList("b")));
+    assertThrows(ConcurrentModificationException.class, () -> nested.size());
+    assertThrows(ConcurrentModificationException.class, () -> nested.isEmpty());
+    assertThrows(ConcurrentModificationException.class, () -> nested.iterator());
+    assertThrows(ConcurrentModificationException.class, () -> nested.listIterator());
+    assertThrows(
+        ConcurrentModificationException.class, () -> nested.equals(Collections.emptyList()));
+    assertThrows(
+        ConcurrentModificationException.class, () -> nested.addAll(Collections.singletonList("z")));
+
+    List<String> nonRaAbstract = new TestList<>("a");
+    assertFalse(nonRaAbstract instanceof RandomAccess);
+    assertFalse(nonRaAbstract.subList(0, 1) instanceof RandomAccess);
+
+    List<String> linkedList = new LinkedList<>(Arrays.asList("a", "b", "c", "d"));
+    assertFalse(linkedList instanceof RandomAccess);
+    List<String> linkedSub = linkedList.subList(1, 3);
+    assertFalse(linkedSub instanceof RandomAccess);
+    assertFalse(linkedSub.subList(0, 1) instanceof RandomAccess);
+    assertEquals(Arrays.asList("b", "c"), linkedSub);
+    assertEquals("b", linkedSub.set(0, "B"));
+    linkedSub.add("X");
+    assertEquals(Arrays.asList("a", "B", "c", "X", "d"), linkedList);
+    linkedSub.clear();
+    assertEquals(Arrays.asList("a", "d"), linkedList);
+
+    List<String> unmodifiableRa = Collections.unmodifiableList(Arrays.asList("a", "b", "c"));
+    assertTrue(unmodifiableRa instanceof RandomAccess);
+    List<String> unmodifiableRaSub = unmodifiableRa.subList(0, 2);
+    assertTrue(unmodifiableRaSub instanceof RandomAccess);
+    assertTrue(unmodifiableRaSub.subList(0, 1) instanceof RandomAccess);
+    assertEquals(Arrays.asList("a", "b"), unmodifiableRaSub);
+    assertThrows(UnsupportedOperationException.class, () -> unmodifiableRaSub.set(0, "x"));
+
+    List<String> unmodifiableArrayList =
+        Collections.unmodifiableList(new ArrayList<>(Arrays.asList("a", "b", "c")));
+    assertTrue(unmodifiableArrayList.subList(0, 2) instanceof RandomAccess);
+
+    List<String> unmodifiableLinked = Collections.unmodifiableList(linkedList);
+    assertFalse(unmodifiableLinked instanceof RandomAccess);
+    assertFalse(unmodifiableLinked.subList(0, 2) instanceof RandomAccess);
+
+    List<String> empty = Collections.emptyList();
+    assertTrue(empty instanceof RandomAccess);
+    assertTrue(empty.subList(0, 0) instanceof RandomAccess);
+
+    List<String> singleton = Collections.singletonList("a");
+    assertTrue(singleton instanceof RandomAccess);
+    assertTrue(singleton.subList(0, 1) instanceof RandomAccess);
+    assertTrue(singleton.subList(0, 0) instanceof RandomAccess);
+
+    List<String> copies = Collections.nCopies(3, "a");
+    assertTrue(copies instanceof RandomAccess);
+    assertTrue(copies.subList(0, 2) instanceof RandomAccess);
+
+    List<String> emptyOf = List.of();
+    assertTrue(emptyOf instanceof RandomAccess);
+    assertTrue(emptyOf.subList(0, 0) instanceof RandomAccess);
+
+    List<String> listOf = List.of("a", "b", "c");
+    assertTrue(listOf instanceof RandomAccess);
+    assertTrue(listOf.subList(0, 2) instanceof RandomAccess);
+    assertTrue(listOf.subList(0, 2).subList(0, 1) instanceof RandomAccess);
+
+    List<String> copyOf = List.copyOf(Arrays.asList("a", "b", "c"));
+    assertTrue(copyOf instanceof RandomAccess);
+    assertTrue(copyOf.subList(0, 2) instanceof RandomAccess);
   }
 
   static class AddCountList<T> extends ArrayList<T> {

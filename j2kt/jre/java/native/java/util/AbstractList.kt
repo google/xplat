@@ -33,4 +33,14 @@ abstract class AbstractList<E> : AbstractMutableList<E>(), List<E> {
   override fun toArray(): Array<Any?> = CollectionHelper.toArray(this)
 
   override fun <T> toArray(array: Array<T>): Array<T> = CollectionHelper.toArray(this, array)
+
+  override fun subList(fromIndex: Int, toIndex: Int): MutableList<E> =
+    if (this is RandomAccess) RandomAccessSubList(this, fromIndex, toIndex)
+    else SubList(this, fromIndex, toIndex)
+
+  // Expose protected AbstractMutableList members to SubList in this package.
+  internal val modCountInternal: Int
+    get() = modCount
+
+  internal fun removeRangeInternal(fromIndex: Int, toIndex: Int) = removeRange(fromIndex, toIndex)
 }

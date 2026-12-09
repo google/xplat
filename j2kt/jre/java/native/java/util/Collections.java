@@ -318,7 +318,7 @@ public class Collections {
   }
 
   private static final class SingletonList<E extends @Nullable Object> extends AbstractList<E>
-      implements Serializable {
+      implements RandomAccess, Serializable {
     private final E element;
 
     public SingletonList(E element) {
@@ -478,7 +478,7 @@ public class Collections {
 
   static class UnmodifiableList<T extends @Nullable Object> extends UnmodifiableCollection<T>
       implements List<T> {
-    private final List<? extends T> list;
+    final List<? extends T> list;
 
     public UnmodifiableList(List<? extends T> list) {
       super(list);
@@ -771,6 +771,11 @@ public class Collections {
       implements RandomAccess {
     public UnmodifiableRandomAccessList(List<? extends T> list) {
       super(list);
+    }
+
+    @Override
+    public List<T> subList(int fromIndex, int toIndex) {
+      return new UnmodifiableRandomAccessList<T>(list.subList(fromIndex, toIndex));
     }
   }
 
