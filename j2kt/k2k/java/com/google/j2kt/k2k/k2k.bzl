@@ -49,6 +49,7 @@ def k2k_clean_action(
         outputs = [output_dir],
         executable = cleaner,
         arguments = [args],
+        execution_requirements = {"supports-workers": "1"},
         mnemonic = "K2kClean",
         progress_message = "Cleaning Kotlin sources: %{label}",
     )
