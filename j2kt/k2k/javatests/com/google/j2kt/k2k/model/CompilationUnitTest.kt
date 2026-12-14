@@ -34,6 +34,34 @@ class CompilationUnitTest {
   @get:Rule val tempFolder = TemporaryFolder()
 
   @Test
+  fun isLive_tracksAttachmentToCompilationUnit() {
+    parse("fun test(x: Int) = foo(x + 1)", "A.kt").use { library ->
+      val unit = library.compilationUnits.single()
+      val call = checkNotNull(unit.ktFile.findDescendantOfType<KtCallExpression>())
+      val binary = checkNotNull(call.findDescendantOfType<KtBinaryExpression>())
+      val detached = KtPsiFactory(library.environment.project).createExpression("a + b")
+
+      assertThat(unit.isLive(unit.ktFile)).isTrue()
+      assertThat(unit.isLive(call)).isTrue()
+      assertThat(unit.isLive(binary)).isTrue()
+      assertThat(unit.isLive(detached)).isFalse()
+
+      parse("fun other(y: Int) = bar(y)", "B.kt").use { otherLibrary ->
+        val otherCall =
+          checkNotNull(
+            otherLibrary.compilationUnits.single().ktFile.findDescendantOfType<KtCallExpression>()
+          )
+        assertThat(unit.isLive(otherCall)).isFalse()
+      }
+
+      unit.replace(call, binary)
+
+      assertThat(unit.isLive(call)).isFalse()
+      assertThat(unit.isLive(binary)).isTrue()
+    }
+  }
+
+  @Test
   fun replace_movesSubtreeInPlaceWithoutCloning() {
     parse("fun test(x: Int) = foo(x + 1)").use { library ->
       val unit = library.compilationUnits.single()

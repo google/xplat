@@ -15,7 +15,7 @@
  */
 package com.google.j2kt.k2k.passes
 
-import com.google.j2kt.k2k.model.CompilationUnit
+import com.google.j2kt.k2k.passes.FirTransformer.Context
 import org.jetbrains.kotlin.fir.FirElement
 import org.jetbrains.kotlin.fir.expressions.FirCheckNotNullCall
 import org.jetbrains.kotlin.fir.expressions.argument
@@ -24,28 +24,18 @@ import org.jetbrains.kotlin.fir.resolve.fullyExpandedType
 import org.jetbrains.kotlin.fir.types.ConeErrorType
 import org.jetbrains.kotlin.fir.types.canBeNull
 import org.jetbrains.kotlin.fir.types.resolvedType
-import org.jetbrains.kotlin.fir.visitors.FirVisitorVoid
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtPostfixExpression
 
 /** Removes redundant `!!` non-null assertions when FIR proves the operand is non-null. */
-object UnnecessaryAssertionRemover {
-  fun run(unit: CompilationUnit) {
-    val firFile = unit.firFile ?: return
-    val session = firFile.moduleData.session
-    firFile.accept(
-      object : FirVisitorVoid() {
-        override fun visitElement(element: FirElement) {
-          element.acceptChildren(this)
-          if (element !is FirCheckNotNullCall) return
-          val argumentType = element.argument.resolvedType.fullyExpandedType(session)
-          if (argumentType is ConeErrorType || argumentType.canBeNull(session)) return
-          val postfix = element.psi?.takeIf { it.isValid } as? KtPostfixExpression ?: return
-          if (postfix.operationToken != KtTokens.EXCLEXCL) return
-          val base = postfix.baseExpression ?: return
-          unit.replace(postfix, base)
-        }
-      }
-    )
+object UnnecessaryAssertionRemover : FirTransformer {
+  override fun transform(context: Context, element: FirElement) {
+    if (element !is FirCheckNotNullCall) return
+    val argumentType = element.argument.resolvedType.fullyExpandedType(context.session)
+    if (argumentType is ConeErrorType || argumentType.canBeNull(context.session)) return
+    val postfix = element.psi as? KtPostfixExpression ?: return
+    if (postfix.operationToken != KtTokens.EXCLEXCL) return
+    val base = postfix.baseExpression ?: return
+    context.unit.replace(postfix, base)
   }
 }

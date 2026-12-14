@@ -49,6 +49,9 @@ class CompilationUnit(
   var isModified: Boolean = false
     private set
 
+  /** Returns whether [element] is currently attached to [ktFile]. */
+  fun isLive(element: PsiElement): Boolean = element.node?.let(::isLive) == true
+
   /**
    * Replaces [target] (which must belong to [ktFile]) with [replacement] in place using move
    * semantics, preserving [ASTNode] and [com.intellij.psi.PsiElement] identity for retained nodes.

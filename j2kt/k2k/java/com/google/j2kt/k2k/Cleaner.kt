@@ -18,10 +18,13 @@ package com.google.j2kt.k2k
 import com.google.j2kt.k2k.frontend.Frontend
 import com.google.j2kt.k2k.model.CompilationUnit
 import com.google.j2kt.k2k.model.Library
+import com.google.j2kt.k2k.passes.FirTransformer
 import com.google.j2kt.k2k.passes.UnnecessaryAssertionRemover
 import java.io.File
 
 object Cleaner {
+  private val FIR_TRANSFORMERS: List<FirTransformer> = listOf(UnnecessaryAssertionRemover)
+
   fun clean(
     sources: List<File>,
     outputDir: File,
@@ -36,7 +39,7 @@ object Cleaner {
     Frontend.parseLibrary(sources, classpath, kotlincOptions = kotlincOptions).use { library ->
       Frontend.resolveFir(library, klibs)
       for (unit in library.compilationUnits) {
-        UnnecessaryAssertionRemover.run(unit)
+        FirTransformer.run(unit, FIR_TRANSFORMERS)
       }
       library.writeOutputs(outputDir, readableSourceMaps)
     }
