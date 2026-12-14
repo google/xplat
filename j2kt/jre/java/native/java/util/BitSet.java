@@ -443,57 +443,45 @@ public class BitSet implements Cloneable {
 
     toIndex = Math.min(toIndex, length);
 
+    int first = wordIndex(fromIndex);
+    int last = wordIndex(toIndex - 1);
+    int endBits = bitOffset(toIndex - 1) + 1;
+    int lastMask = WORD_MASK >>> (BITS_PER_WORD - endBits);
+
     // The bit shift offset for each group of bits
     int rightShift = bitOffset(fromIndex);
 
     if (rightShift == 0) {
-      int subFrom = wordIndex(fromIndex);
-      int subTo = wordIndex(toIndex + BITS_PER_WORD);
-      int[] subArray = Arrays.copyOfRange(array, subFrom, subTo);
-      int leftOvers = bitOffset(toIndex);
-      BitSet result = new BitSet(subArray);
-      result.maskOutWord(subTo - subFrom - 1, leftOvers, BITS_PER_WORD);
-      return result;
+      int[] subArray = Arrays.copyOfRange(array, first, last + 1);
+      subArray[last - first] &= lastMask;
+      return new BitSet(subArray);
     }
 
-    int first = wordIndex(fromIndex);
-    int last = wordIndex(toIndex);
-
-    int[] subArray = new int[last - first + 1];
+    int[] subArray = new int[wordIndex(toIndex - fromIndex - 1) + 1];
     if (first == last) {
-      // Number of bits to cut from the end
-      int end = 32 - bitOffset(toIndex);
-      int word = wordAt(array, first);
-      subArray[0] = (word << end) >>> (rightShift + end);
+      int word = wordAt(array, first) & lastMask;
+      subArray[0] = word >>> rightShift;
     } else {
-      // Fence post, carry over initial bits.
-      int word = wordAt(array, first);
-
-      // This holds the newly packed bits.
-      int current = word >>> rightShift;
-
-      // The raw index into the subset
+      // Carry over initial bits from the first word.
+      int current = wordAt(array, first) >>> rightShift;
       int subIndex = 0;
-
-      // A left shift will be used to shift our bits to the top of "current".
       int leftShift = BITS_PER_WORD - rightShift;
 
-      // Loop through everything in the middle.
-      for (int i = first + 1; i <= last; i++) {
-        word = wordAt(array, i);
-
-        // Shift out the bits from the top, OR them into current bits.
+      // Loop through full middle words.
+      for (int i = first + 1; i < last; i++) {
+        int word = wordAt(array, i);
         current |= word << leftShift;
         subArray[subIndex++] = current & WORD_MASK;
-
-        // Carry over the unused bits.
         current = word >>> rightShift;
       }
 
-      // Fence post, flush out the extra bits, but don't go past the "end".
-      int end = 32 - bitOffset(toIndex);
-      current = (current << (rightShift + end)) >>> (rightShift + end);
-      subArray[subIndex] = current & WORD_MASK;
+      // Mask and fold in the last word without leaking bits at or past toIndex.
+      int lastWord = wordAt(array, last) & lastMask;
+      current |= lastWord << leftShift;
+      subArray[subIndex++] = current & WORD_MASK;
+      if (subIndex < subArray.length) {
+        subArray[subIndex] = lastWord >>> rightShift;
+      }
     }
 
     return new BitSet(subArray);
