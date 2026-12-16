@@ -20,10 +20,12 @@ import com.google.j2kt.k2k.model.CompilationUnit
 import com.google.j2kt.k2k.model.Library
 import com.google.j2kt.k2k.passes.FirTransformer
 import com.google.j2kt.k2k.passes.UnnecessaryAssertionRemover
+import com.google.j2kt.k2k.passes.UnnecessaryCastRemover
 import java.io.File
 
 object Cleaner {
-  private val FIR_TRANSFORMERS: List<FirTransformer> = listOf(UnnecessaryAssertionRemover)
+  private val FIR_TRANSFORMERS: List<FirTransformer> =
+    listOf(UnnecessaryAssertionRemover, UnnecessaryCastRemover)
 
   fun clean(
     sources: List<File>,

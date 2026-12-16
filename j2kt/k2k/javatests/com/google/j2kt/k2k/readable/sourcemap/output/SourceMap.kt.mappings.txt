@@ -26,7 +26,7 @@
   open fun runConsumer(x: Int, consumer: Consumer<String>) {}
 
   open fun test(s: String?, limit: Int): String {
-    val nonNull: String = (s as String?)!!
+    val nonNull: String = (s)!!
     var i: Int = 0
     var count: Int = 0
     while (i < limit) {
@@ -64,7 +64,7 @@
     this.runConsumer(count, Consumer { unused: String -> println(nonNull!!) })
     return "" + nonNull + count
   }] => [open fun test(s: String?, limit: Int): String {
-    val nonNull: String = (s as String?)!!
+    val nonNull: String = (s)!!
     var i: Int = 0
     var count: Int = 0
     while (i < limit) {
@@ -77,7 +77,7 @@
 [test] => [test] "test"
 [s] => [s] "s"
 [limit] => [limit] "limit"
-[val nonNull: String = (s as String?)!!] => [val nonNull: String = (s as String?)!!]
+[val nonNull: String = (s as String?)!!] => [val nonNull: String = (s)!!]
 [nonNull] => [nonNull] "nonNull"
 [var i: Int = 0] => [var i: Int = 0]
 [i] => [i] "i"

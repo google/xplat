@@ -12,7 +12,7 @@ open class SourceMap {
   open fun runConsumer(x: Int, consumer: Consumer<String>) {}
 
   open fun test(s: String?, limit: Int): String {
-    val nonNull: String = (s as String?)!!
+    val nonNull: String = (s)!!
     var i: Int = 0
     var count: Int = 0
     while (i < limit) {
