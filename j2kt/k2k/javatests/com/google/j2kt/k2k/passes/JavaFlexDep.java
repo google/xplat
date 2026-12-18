@@ -20,4 +20,12 @@ public final class JavaFlexDep {
   public JavaFlexDep self() {
     return this;
   }
+
+  public Integer boxedInt() {
+    return 1;
+  }
+
+  public interface GenericSupplier<T> {
+    T get();
+  }
 }

@@ -31,8 +31,22 @@ fun interface FirTransformer {
   fun transform(context: Context, element: FirElement)
 
   class Context(val file: FirFile, val unit: CompilationUnit) {
+    private val ancestorStack = ArrayDeque<FirElement>()
+
     val session: FirSession
       get() = file.moduleData.session
+
+    /** Enclosing [FirElement]s from [file] down to the immediate parent of the current element. */
+    val ancestors: List<FirElement>
+      get() = ancestorStack
+
+    internal fun enter(element: FirElement) {
+      ancestorStack.addLast(element)
+    }
+
+    internal fun exit() {
+      ancestorStack.removeLast()
+    }
   }
 
   companion object {
@@ -42,7 +56,12 @@ fun interface FirTransformer {
       firFile.accept(
         object : FirVisitorVoid() {
           override fun visitElement(element: FirElement) {
-            element.acceptChildren(this)
+            context.enter(element)
+            try {
+              element.acceptChildren(this)
+            } finally {
+              context.exit()
+            }
             val psi = element.psi
             for (transformer in transformers) {
               if (psi != null && !unit.isLive(psi)) break

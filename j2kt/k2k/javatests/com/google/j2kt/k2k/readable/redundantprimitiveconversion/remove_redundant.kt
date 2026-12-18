@@ -17,7 +17,8 @@ fun chainedAndSmartCast(i: Int, boxed: Int?, otherBoxed: Int?, alias: IntAlias, 
   val b = alias.toInt()
   val d = boxed!!.toInt().toDouble()
   val code = c!!.toChar().code
-  var sum = a + b + code
+  val namedRun = run(block = { i }).toInt()
+  var sum = a + b + code + namedRun
   if (otherBoxed != null) {
     sum += otherBoxed.toInt()
   }

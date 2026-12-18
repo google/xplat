@@ -19,6 +19,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.j2kt.k2k.frontend.Frontend
 import com.google.j2kt.k2k.model.Library
 import org.jetbrains.kotlin.fir.FirElement
+import org.jetbrains.kotlin.fir.declarations.FirFile
 import org.jetbrains.kotlin.fir.declarations.FirNamedFunction
 import org.jetbrains.kotlin.fir.expressions.FirCheckNotNullCall
 import org.jetbrains.kotlin.fir.expressions.FirSmartCastExpression
@@ -52,6 +53,30 @@ class FirTransformerTest {
       )
 
       assertThat(visited).containsExactly("s!!", "s!!!!").inOrder()
+    }
+  }
+
+  @Test
+  fun run_exposesAncestorsFromFileToImmediateParent() {
+    parseAndResolve("fun test(s: String) = s!!").use { library ->
+      val unit = library.compilationUnits.single()
+      var capturedAncestors: List<FirElement>? = null
+
+      FirTransformer.run(
+        unit,
+        listOf(
+          FirTransformer { context, element ->
+            if (element is FirCheckNotNullCall) {
+              capturedAncestors = context.ancestors.toList()
+            }
+          }
+        ),
+      )
+
+      val ancestors = checkNotNull(capturedAncestors)
+      assertThat(ancestors.first()).isInstanceOf(FirFile::class.java)
+      assertThat(ancestors.any { it is FirNamedFunction }).isTrue()
+      assertThat(ancestors.none { it is FirCheckNotNullCall }).isTrue()
     }
   }
 

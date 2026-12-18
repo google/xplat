@@ -10,7 +10,7 @@ fun untypedNullCast() = null as String?
 
 fun <T> genericNullCast(): T = null as T
 
-fun nullCastAssertion(): Int = (null as Int?)!!.toInt()
+fun nullCastAssertion(): Int = (null as Int?)!!
 
 fun overloadedNullable(x: String?) {}
 
