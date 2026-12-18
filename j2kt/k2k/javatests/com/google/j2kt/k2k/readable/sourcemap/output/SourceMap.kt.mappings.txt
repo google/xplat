@@ -28,18 +28,18 @@
   open fun runConsumer(x: Int, consumer: Consumer<String>) {}
 
   open fun test(s: String?, limit: Int): String {
-    val nonNull: String = (s)!!
+    val nonNull: String = (s as String?)!!
     var i: Int = 0
     var count: Int = 0
     while (i < limit) {
       count = count + 1
       i = i + 1
     }
-    this.runConsumer(count, Consumer { unused: String -> println(nonNull) })
+    this.runConsumer(count, Consumer { unused: String -> println(nonNull!!) })
     return "" + nonNull + count
   }
 
-  open fun unwrap(s: String): String = s
+  open fun unwrap(s: String): String = s!!
 
   open fun unbox(i: Int?): Int = i!!
 }]
@@ -68,20 +68,20 @@
     this.runConsumer(count, Consumer { unused: String -> println(nonNull!!) })
     return "" + nonNull + count
   }] => [open fun test(s: String?, limit: Int): String {
-    val nonNull: String = (s)!!
+    val nonNull: String = (s as String?)!!
     var i: Int = 0
     var count: Int = 0
     while (i < limit) {
       count = count + 1
       i = i + 1
     }
-    this.runConsumer(count, Consumer { unused: String -> println(nonNull) })
+    this.runConsumer(count, Consumer { unused: String -> println(nonNull!!) })
     return "" + nonNull + count
   }]
 [test] => [test] "test"
 [s] => [s] "s"
 [limit] => [limit] "limit"
-[val nonNull: String = (s as String?)!!] => [val nonNull: String = (s)!!]
+[val nonNull: String = (s as String?)!!] => [val nonNull: String = (s as String?)!!]
 [nonNull] => [nonNull] "nonNull"
 [var i: Int = 0] => [var i: Int = 0]
 [i] => [i] "i"
@@ -103,14 +103,14 @@
     }]
 [count = count + 1] => [count = count + 1]
 [i = i + 1] => [i = i + 1]
-[this.runConsumer(count, Consumer { unused: String -> println(nonNull!!) })] => [this.runConsumer(count, Consumer { unused: String -> println(nonNull) })]
+[this.runConsumer(count, Consumer { unused: String -> println(nonNull!!) })] => [this.runConsumer(count, Consumer { unused: String -> println(nonNull!!) })]
 [unused] => [unused] "unused"
-[println(nonNull!!)] => [println(nonNull)]
+[println(nonNull!!)] => [println(nonNull!!)]
 [return "" + nonNull + count] => [return "" + nonNull + count]
-[open fun unwrap(s: String): String = s!!] => [open fun unwrap(s: String): String = s]
+[open fun unwrap(s: String): String = s!!] => [open fun unwrap(s: String): String = s!!]
 [unwrap] => [unwrap] "unwrap"
 [s] => [s] "s"
-[s!!] => [s]
+[s!!] => [s!!]
 [open fun unbox(i: Int?): Int = i!!.toInt()] => [open fun unbox(i: Int?): Int = i!!]
 [unbox] => [unbox] "unbox"
 [i] => [i] "i"

@@ -20,13 +20,12 @@ import com.google.j2kt.k2k.model.CompilationUnit
 import com.google.j2kt.k2k.model.Library
 import com.google.j2kt.k2k.passes.FirTransformer
 import com.google.j2kt.k2k.passes.RedundantPrimitiveConversionRemover
-import com.google.j2kt.k2k.passes.UnnecessaryAssertionRemover
-import com.google.j2kt.k2k.passes.UnnecessaryCastRemover
 import java.io.File
 
 object Cleaner {
-  private val FIR_TRANSFORMERS: List<FirTransformer> =
-    listOf(UnnecessaryAssertionRemover, UnnecessaryCastRemover, RedundantPrimitiveConversionRemover)
+  // TODO(b/586673738): Re-enable UnnecessaryAssertionRemover and UnnecessaryCastRemover once
+  // runtime null-check handling is finalized.
+  private val FIR_TRANSFORMERS: List<FirTransformer> = listOf(RedundantPrimitiveConversionRemover)
 
   fun clean(
     sources: List<File>,
