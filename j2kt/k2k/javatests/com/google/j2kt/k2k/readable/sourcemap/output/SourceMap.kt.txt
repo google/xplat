@@ -24,4 +24,6 @@ open class SourceMap {
   }
 
   open fun unwrap(s: String): String = s
+
+  open fun unbox(i: Int?): Int = i!!.toInt()
 }

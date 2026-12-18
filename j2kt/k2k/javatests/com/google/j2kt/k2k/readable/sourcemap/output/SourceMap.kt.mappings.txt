@@ -18,6 +18,8 @@
   }
 
   open fun unwrap(s: String): String = s!!
+
+  open fun unbox(i: Int?): Int = i!!.toInt()
 }] => [open class SourceMap {
   fun interface Consumer<T> {
     fun accept(value: T)
@@ -38,6 +40,8 @@
   }
 
   open fun unwrap(s: String): String = s
+
+  open fun unbox(i: Int?): Int = i!!.toInt()
 }]
 [SourceMap] => [SourceMap] "SourceMap"
 [fun interface Consumer<T> {
@@ -107,3 +111,7 @@
 [unwrap] => [unwrap] "unwrap"
 [s] => [s] "s"
 [s!!] => [s]
+[open fun unbox(i: Int?): Int = i!!.toInt()] => [open fun unbox(i: Int?): Int = i!!.toInt()]
+[unbox] => [unbox] "unbox"
+[i] => [i] "i"
+[i!!.toInt()] => [i!!.toInt()]
